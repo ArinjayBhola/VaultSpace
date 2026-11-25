@@ -6,7 +6,7 @@ import {
   folderParentAccessSQL,
 } from '@/lib/folder-access';
 import { typeLabel } from '@/lib/file-types';
-import { galleryMediaSQL } from './gallery-query';
+import { galleryMediaSQL, galleryVisibilitySQL } from './gallery-query';
 import 'server-only';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -131,6 +131,7 @@ export async function workspaceData(
           eq(files.uploadStatus, 'complete'),
           fileAccessSQL(access.sessionId),
           query.view === 'gallery' ? galleryMediaSQL() : undefined,
+          query.view === 'gallery' ? galleryVisibilitySQL() : undefined,
           query.view === 'trash'
             ? sql`${files.deletedAt} is not null`
             : isNull(files.deletedAt),

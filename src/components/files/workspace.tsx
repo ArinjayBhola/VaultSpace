@@ -67,6 +67,11 @@ const CollectionFilePicker = dynamic(() =>
     (module) => module.CollectionFilePicker,
   ),
 );
+const FolderFilePicker = dynamic(() =>
+  import('@/components/collections/file-picker').then(
+    (module) => module.FolderFilePicker,
+  ),
+);
 import {
   FilterSummary,
   fileFilterKeys,
@@ -121,6 +126,7 @@ type Action = {
     | 'collection-filter'
     | 'folder-filter'
     | 'collection-add'
+    | 'folder-add'
     | 'folder-details'
     | 'folder-delete'
     | 'empty-trash'
@@ -397,6 +403,16 @@ export function Workspace() {
     if (result.followUp) {
       setNotice(result.followUp.message);
       window.dispatchEvent(new Event('vault-operations'));
+    }
+    // A move can change gallery visibility for a file or an entire folder tree.
+    // Discard old pages so navigating back cannot briefly show private media.
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'action' in body &&
+      body.action === 'move'
+    ) {
+      queryClient.removeQueries({ queryKey: ['files', 'gallery'] });
     }
     const starOnly =
       typeof body === 'object' &&
@@ -799,6 +815,7 @@ export function Workspace() {
     'folder-trash': 'Move folder to trash?',
     'folder-delete': 'Permanently delete folder?',
     'collection-add': 'Add existing files',
+    'folder-add': 'Move existing files into this folder',
     'folder-details': 'Folder details',
     'empty-trash': 'Empty the trash?',
     'collection-edit': 'Edit collection',
@@ -934,6 +951,15 @@ export function Workspace() {
                 <button className="btn primary" onClick={() => pick(folderId)}>
                   <Upload size={16} />
                   Upload files
+                </button>
+              )}
+              {folderId && !data?.lockedFolder && (
+                <button
+                  className="btn"
+                  onClick={() => openAction({ type: 'folder-add' })}
+                >
+                  <FolderInput size={16} />
+                  Add existing files
                 </button>
               )}
             </div>
@@ -2248,7 +2274,30 @@ export function Workspace() {
                       : 'Changes are saved to your private vault.'
         }
       >
-        {action?.type === 'collection-add' && collectionId ? (
+        {action?.type === 'folder-add' && folderId ? (
+          <FolderFilePicker
+            key={folderId}
+            folderId={folderId}
+            onSave={async (ids) => {
+              setBusy(true);
+              try {
+                await mutate({
+                  operation: 'bulk',
+                  action: 'move',
+                  ids,
+                  folderId,
+                });
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onDone={() => {
+              setAction(null);
+              setSelected([]);
+              setNotice('Files moved into this folder.');
+            }}
+          />
+        ) : action?.type === 'collection-add' && collectionId ? (
           <CollectionFilePicker
             collectionId={collectionId}
             onDone={() => {

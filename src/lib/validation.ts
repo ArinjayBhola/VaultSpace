@@ -45,6 +45,7 @@ export const searchFilters = z.object({
       Array.from(new Set(values.filter((value) => value !== 'all'))),
     ),
   folder: id.optional(),
+  excludeFolder: id.optional(),
   collection: id.optional(),
   minSize: z.coerce.number().nonnegative().optional(),
   maxSize: z.coerce.number().nonnegative().optional(),

@@ -1,7 +1,13 @@
+/* eslint-disable @next/next/no-img-element -- Authenticated thumbnails use the private browser cache. */
 'use client';
 
+import dynamic from 'next/dynamic';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Input } from '@/components/ui/input';
+import { Dialog } from '@/components/ui/dialog';
+import { thumbnailUrl } from '@/lib/file-content-url';
+import { rasterTypes, isGalleryVideo } from '@/lib/file-types';
+import { QUERY_STALE_TIME } from '@/lib/cache-policy';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -10,14 +16,57 @@ import {
   ChevronRight,
   FileText,
   ImageIcon,
+  Eye,
 } from 'lucide-react';
 import { api, bytes } from '@/lib/client';
-import type { FileResponse } from '@/types';
+import type { FileResponse, VaultFile } from '@/types';
+
+const MediaLightbox = dynamic(() =>
+  import('@/components/files/image-lightbox').then(
+    (module) => module.MediaLightbox,
+  ),
+);
+const ContentPreview = dynamic(() =>
+  import('@/components/files/content-preview').then(
+    (module) => module.ContentPreview,
+  ),
+);
 export function CollectionFilePicker({
   collectionId,
   onDone,
 }: {
   collectionId: string;
+  onDone: () => void;
+}) {
+  return (
+    <ExistingFilePicker
+      onSave={(ids) =>
+        api('/api/files', {
+          operation: 'collection-membership',
+          collectionId,
+          ids,
+        })
+      }
+      onDone={onDone}
+    />
+  );
+}
+
+export function FolderFilePicker(props: {
+  folderId: string;
+  onSave: (ids: string[]) => Promise<unknown>;
+  onDone: () => void;
+}) {
+  return <ExistingFilePicker {...props} />;
+}
+
+function ExistingFilePicker({
+  folderId,
+  onSave,
+  onDone,
+}: {
+  folderId?: string;
+  onSave: (ids: string[]) => Promise<unknown>;
   onDone: () => void;
 }) {
   const [page, setPage] = useState(1);
@@ -26,26 +75,30 @@ export function CollectionFilePicker({
   const [ids, setIds] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<VaultFile | null>(null);
+  const previewVideo = preview
+    ? isGalleryVideo(preview.originalFilename, preview.mimeType)
+    : false;
   const {
     data,
     isPending,
     error: loadError,
   } = useQuery({
-    queryKey: ['collection-file-picker', page, search],
-    queryFn: () =>
+    queryKey: ['files', 'existing-picker', folderId ?? null, page, search],
+    staleTime: QUERY_STALE_TIME,
+    queryFn: ({ signal }) =>
       api<FileResponse>(
-        `/api/files?view=all&limit=12&page=${page}&q=${encodeURIComponent(search)}`,
+        `/api/files?view=all&limit=12&page=${page}&q=${encodeURIComponent(search)}${folderId ? `&excludeFolder=${folderId}` : ''}`,
+        undefined,
+        'GET',
+        signal,
       ),
   });
   async function save() {
     setBusy(true);
     setError('');
     try {
-      await api('/api/files', {
-        operation: 'collection-membership',
-        collectionId,
-        ids,
-      });
+      await onSave(ids);
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add files.');
@@ -55,6 +108,12 @@ export function CollectionFilePicker({
   }
   return (
     <>
+      {folderId && (
+        <p className="muted">
+          Select existing files to move into this folder. Files will leave their
+          current folder.
+        </p>
+      )}
       <form
         style={{ display: 'flex', gap: 8, margin: '18px 0' }}
         onSubmit={(e) => {
@@ -93,7 +152,7 @@ export function CollectionFilePicker({
           </p>
         ) : data?.files.length ? (
           data.files.map((file) => (
-            <label
+            <div
               key={file.id}
               style={{
                 display: 'flex',
@@ -104,43 +163,72 @@ export function CollectionFilePicker({
                 fontSize: 'max(9px, calc(13.5px * var(--vault-font-scale, 1)))',
               }}
             >
-              <Input
-                type="checkbox"
-                checked={ids.includes(file.id)}
-                onChange={(e) => {
-                  if (e.target.checked && ids.length >= 100) {
-                    setError('Add up to 100 files at a time.');
-                    return;
-                  }
-                  setIds((previous) =>
-                    e.target.checked
-                      ? [...previous, file.id]
-                      : previous.filter((id) => id !== file.id),
-                  );
-                }}
-              />
-              {file.mimeType === 'application/pdf' ? (
-                <FileText size={17} color="#e38579" />
-              ) : (
-                <ImageIcon size={17} color="#7aa4d5" />
-              )}
-              <span
+              <label
                 style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
                   minWidth: 0,
                   flex: 1,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
                 }}
               >
-                {file.displayName}
-              </span>
+                <Input
+                  type="checkbox"
+                  aria-label={`Select ${file.displayName}`}
+                  disabled={busy}
+                  checked={ids.includes(file.id)}
+                  onChange={(e) => {
+                    if (e.target.checked && ids.length >= 100) {
+                      setError('Select up to 100 files at a time.');
+                      return;
+                    }
+                    setIds((previous) =>
+                      e.target.checked
+                        ? [...previous, file.id]
+                        : previous.filter((id) => id !== file.id),
+                    );
+                  }}
+                />
+                {file.hasThumbnail ? (
+                  <PickerThumbnail file={file} />
+                ) : file.mimeType === 'application/pdf' ? (
+                  <FileText size={17} color="#e38579" />
+                ) : (
+                  <ImageIcon size={17} color="#7aa4d5" />
+                )}
+                <span
+                  style={{
+                    minWidth: 0,
+                    flex: 1,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {file.displayName}
+                </span>
+              </label>
               <span className="muted">{bytes(file.sizeBytes)}</span>
-            </label>
+              <Tooltip label={`Preview ${file.displayName}`}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Preview ${file.displayName}`}
+                  disabled={busy}
+                  onClick={() => setPreview(file)}
+                >
+                  <Eye size={17} />
+                </button>
+              </Tooltip>
+            </div>
           ))
         ) : (
           <div className="empty">
-            <p>No matching files. Upload files into My files first.</p>
+            <p>
+              {folderId
+                ? 'No matching files outside this folder. Unlock protected folders to select their files.'
+                : 'No matching files. Upload files into My files first.'}
+            </p>
           </div>
         )}
       </div>
@@ -177,9 +265,60 @@ export function CollectionFilePicker({
           disabled={!ids.length || busy}
           onClick={() => void save()}
         >
-          {busy ? 'Adding…' : `Add ${ids.length || ''} files`}
+          {busy
+            ? folderId
+              ? 'Moving…'
+              : 'Adding…'
+            : `${folderId ? 'Move' : 'Add'} ${ids.length || ''} files`}
         </button>
       </div>
+      {preview &&
+        (rasterTypes.includes(preview.mimeType) || previewVideo ? (
+          <MediaLightbox
+            url={`/api/files/${preview.id}/content${previewVideo ? '?media=1' : ''}`}
+            name={preview.displayName}
+            video={previewVideo}
+            mimeType={preview.mimeType}
+            downloadUrl={`/api/files/${preview.id}/download`}
+            onClose={() => setPreview(null)}
+          />
+        ) : (
+          <Dialog
+            open
+            title={preview.displayName}
+            description="File preview. Close to return to your selection."
+            onOpenChange={(open) => {
+              if (!open) setPreview(null);
+            }}
+          >
+            <ContentPreview
+              key={preview.id}
+              url={`/api/files/${preview.id}/content`}
+              name={preview.displayName}
+              mimeType={preview.mimeType}
+              size={preview.sizeBytes}
+            />
+          </Dialog>
+        ))}
     </>
+  );
+}
+
+function PickerThumbnail({ file }: { file: VaultFile }) {
+  const source = thumbnailUrl(file);
+  const [failedSource, setFailedSource] = useState('');
+  return source === failedSource ? (
+    <ImageIcon size={17} color="#7aa4d5" />
+  ) : (
+    <img
+      src={source}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      width={32}
+      height={32}
+      style={{ objectFit: 'cover', borderRadius: 5, flexShrink: 0 }}
+      onError={() => setFailedSource(source)}
+    />
   );
 }

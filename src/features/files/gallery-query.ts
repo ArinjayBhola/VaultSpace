@@ -21,3 +21,8 @@ export function galleryMediaSQL() {
     ),
   )!;
 }
+
+// Privacy depends on the folder tree, never on whether this session unlocked it.
+export function galleryVisibilitySQL() {
+  return sql`not vault_folder_protected(${files.folderId})`;
+}
