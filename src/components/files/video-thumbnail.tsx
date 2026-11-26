@@ -8,6 +8,7 @@ import { thumbnailUrl } from '@/lib/file-content-url';
 import { extensionOf, typeLabel } from '@/lib/file-types';
 import type { VaultFile } from '@/types';
 import './video-thumbnail.css';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 
 export function VideoThumbnail({ file }: { file: VaultFile }) {
   const root = useRef<HTMLDivElement>(null);
@@ -16,7 +17,8 @@ export function VideoThumbnail({ file }: { file: VaultFile }) {
   const source = thumbnailUrl(file);
   useEffect(() => {
     const element = root.current;
-    if (!element || file.hasThumbnail) return;
+    if (!element || file.hasThumbnail || file.mimeType === LINKED_VIDEO_MIME)
+      return;
     const prepare = () => {
       void import('@/lib/video-thumbnail')
         .then(async ({ ensureVideoThumbnail, refreshVideoThumbnails }) => {

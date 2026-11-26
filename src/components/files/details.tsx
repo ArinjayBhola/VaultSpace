@@ -19,10 +19,13 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { rasterTypes } from '@/lib/file-types';
+import { rasterTypes, typeLabel, isGalleryVideo } from '@/lib/file-types';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
+import { VideoThumbnail } from './video-thumbnail';
 import { api, bytes } from '@/lib/client';
 import { thumbnailUrl } from '@/lib/file-content-url';
 import type { VaultFile } from '@/types';
+import { SourceLink } from './source-link';
 type Details = {
   file: VaultFile;
   processingError: string | null;
@@ -56,6 +59,8 @@ export function FileDetails({
   const file = data.file;
   const pdf = file.mimeType === 'application/pdf';
   const image = rasterTypes.includes(file.mimeType);
+  const linked = file.mimeType === LINKED_VIDEO_MIME;
+  const video = isGalleryVideo(file.originalFilename, file.mimeType);
   const waiting = file.processingStatus === 'pending';
   const preparing = file.processingStatus === 'processing';
   const ready = file.processingStatus === 'ready';
@@ -124,6 +129,8 @@ export function FileDetails({
               style={{ transform: `scale(${zoom})` }}
             />
           </div>
+        ) : video ? (
+          <VideoThumbnail file={file} />
         ) : (
           <FileText size={46} aria-label="File" />
         )}
@@ -179,11 +186,13 @@ export function FileDetails({
             {pdf ? <FileText size={14} /> : <ImageIcon size={14} />}{' '}
             {pdf
               ? 'PDF document'
-              : file.mimeType.replace('image/', '').toUpperCase() + ' image'}
+              : video
+                ? typeLabel('', file.mimeType)
+                : file.mimeType.replace('image/', '').toUpperCase() + ' image'}
           </dd>
         </div>
         <div>
-          <dt>File size</dt>
+          <dt>{linked ? 'Saved link size' : 'File size'}</dt>
           <dd>{bytes(file.sizeBytes)}</dd>
         </div>
         {pdf && (
@@ -194,14 +203,14 @@ export function FileDetails({
         )}
         {!pdf && file.width && file.height && (
           <div>
-            <dt>Dimensions</dt>
+            <dt>{linked ? 'Preview dimensions' : 'Dimensions'}</dt>
             <dd>
               {file.width} × {file.height} px
             </dd>
           </div>
         )}
         <div>
-          <dt>Uploaded</dt>
+          <dt>Added</dt>
           <dd>{date(file.createdAt)}</dd>
         </div>
         <div>
@@ -240,7 +249,9 @@ export function FileDetails({
               ? 'Your PDF thumbnail is ready.'
               : file.mimeType.startsWith('image/')
                 ? 'Your image preview is ready.'
-                : 'Your original file is ready to open or download.'
+                : linked
+                  ? 'This video plays through its provider. Provider availability and embedding settings apply.'
+                  : 'Your original file is ready to open or download.'
             : waiting || preparing
               ? pdf
                 ? 'Generating a first-page thumbnail. Your original is available now.'
@@ -269,9 +280,10 @@ export function FileDetails({
         </p>
       )}
       <div className="dialog-actions details-actions">
+        <SourceLink url={file.sourceUrl} />
         <a className="btn" href={`/api/files/${file.id}/download`}>
           <Download size={15} />
-          Download
+          {linked ? 'Save source link' : 'Download'}
         </a>
         <Link
           className="btn"

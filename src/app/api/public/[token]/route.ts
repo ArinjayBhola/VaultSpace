@@ -14,6 +14,8 @@ import {
   checkSharePassword,
 } from '@/lib/sharing';
 import { getObject } from '@/lib/storage';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
+import { linkedVideoPage, downloadLinkedVideo } from '@/lib/linked-video-page';
 import {
   contentETag,
   matchesETag,
@@ -79,7 +81,24 @@ export async function GET(request: Request, context: Context) {
     if (range && ifRange && ifRange !== etag) range = null;
     if (!range && matchesETag(request.headers.get('if-none-match'), etag))
       return new Response(null, { status: 304, headers: cacheHeaders });
-    const object = await getObject(row.file.r2ObjectKey, range ?? undefined);
+    const object = await getObject(
+      row.file.r2ObjectKey,
+      row.file.mimeType === LINKED_VIDEO_MIME
+        ? undefined
+        : (range ?? undefined),
+    );
+    if (row.file.mimeType === LINKED_VIDEO_MIME) {
+      if (
+        new URL(request.url).searchParams.get('download') === '1' &&
+        row.file.sourceUrl
+      )
+        return downloadLinkedVideo(row.file.sourceUrl, row.file.displayName);
+      if (!object.Body) throw new Error('Linked video is unavailable');
+      return linkedVideoPage(
+        await object.Body.transformToString(),
+        cacheHeaders,
+      );
+    }
     if (!object.Body) throw new Error('File unavailable');
     const headers = new Headers({
       'Content-Type': row.file.mimeType,

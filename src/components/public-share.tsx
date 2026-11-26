@@ -15,6 +15,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { useEffect, useState } from 'react';
 import { LockKeyhole, Layers3, Download, FileKey2 } from 'lucide-react';
 import { api, bytes } from '@/lib/client';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 export function PublicShare({ token }: { token: string }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -151,9 +152,19 @@ export function PublicShare({ token }: { token: string }) {
               size={file.size}
             />
             <p style={{ marginTop: 20 }}>
-              <a className="btn" href={file.contentUrl} download={file.name}>
+              <a
+                className="btn"
+                href={
+                  file.mimeType === LINKED_VIDEO_MIME
+                    ? file.contentUrl + '?download=1'
+                    : file.contentUrl
+                }
+                download={file.name}
+              >
                 <Download size={16} />
-                Download original
+                {file.mimeType === LINKED_VIDEO_MIME
+                  ? 'Save source link'
+                  : 'Download original'}
               </a>
             </p>
           </>

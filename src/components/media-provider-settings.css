@@ -1,0 +1,121 @@
+.settings-section[data-settings-section='providers'] {
+  grid-column: 1 / -1;
+}
+.provider-heading,
+.provider-row,
+.provider-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.provider-heading {
+  justify-content: space-between;
+}
+.provider-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 16px;
+}
+.provider-list-title {
+  margin: 24px 0 12px;
+  font-size: 14px;
+}
+.provider-link-check {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 22px 0;
+}
+.provider-link-check .form-field {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.provider-link-check .btn {
+  min-height: 44px;
+}
+.provider-check-result {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin: 16px 0;
+}
+.provider-check-result p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.provider-check-result p svg {
+  flex-shrink: 0;
+}
+.provider-advanced {
+  border-top: 1px solid var(--border);
+  margin-top: 28px;
+  padding-top: 18px;
+}
+.provider-advanced summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 0;
+}
+.provider-list {
+  display: grid;
+  gap: 12px;
+}
+.provider-row {
+  border: 1px solid var(--border);
+  padding: 16px;
+  border-radius: 10px;
+}
+.provider-summary {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.provider-summary h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.provider-summary p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.provider-actions .btn {
+  min-height: 44px;
+}
+.provider-enabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13px;
+}
+.provider-enabled input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.provider-empty {
+  padding: 24px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 480px) {
+  .provider-row {
+    padding: 12px;
+  }
+  .provider-actions {
+    width: 100%;
+    gap: 8px;
+  }
+}

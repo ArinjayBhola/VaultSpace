@@ -91,6 +91,8 @@ const FolderPicker = dynamic(() =>
   import('@/components/folders/picker').then((module) => module.FolderPicker),
 );
 import { useUploads } from '@/components/uploads/upload-provider';
+import { AddMediaLink } from '@/components/files/add-media-link';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 import { Overview } from '@/components/analytics/overview';
 import { Stats } from '@/components/analytics/stats';
 const AnalyticsPanels = dynamic(() =>
@@ -748,7 +750,9 @@ export function Workspace() {
                 <Menu.Item asChild className="menu-item">
                   <a href={`/api/files/${file.id}/download`}>
                     <Download size={14} />
-                    Download
+                    {file.mimeType === LINKED_VIDEO_MIME
+                      ? 'Save source link'
+                      : 'Download'}
                   </a>
                 </Menu.Item>
                 <Menu.Item
@@ -961,6 +965,9 @@ export function Workspace() {
                   <FolderInput size={16} />
                   Add existing files
                 </button>
+              )}
+              {!collectionPage && !collectionId && !data?.lockedFolder && (
+                <AddMediaLink folderId={folderId} />
               )}
             </div>
           )}

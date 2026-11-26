@@ -141,6 +141,7 @@ export const files = pgTable(
     }),
     displayName: text('display_name').notNull(),
     originalFilename: text('original_filename').notNull(),
+    sourceUrl: text('source_url'),
     description: text('description').notNull().default(''),
     mimeType: text('mime_type').notNull(),
     extension: text('extension').notNull(),
@@ -347,3 +348,26 @@ export const settings = pgTable('settings', {
   trashRetentionDays: integer('trash_retention_days'),
   updatedAt: updated(),
 });
+export const mediaProviders = pgTable(
+  'media_providers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    websiteUrl: text('website_url').notNull(),
+    endpointUrl: text('endpoint_url').notNull(),
+    schemes: jsonb('schemes').$type<string[]>().notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (table) => [
+    index('media_providers_owner').on(table.ownerId),
+    uniqueIndex('media_providers_owner_endpoint').on(
+      table.ownerId,
+      table.endpointUrl,
+    ),
+  ],
+);

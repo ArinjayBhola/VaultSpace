@@ -2,6 +2,7 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import { isGalleryVideo } from './file-types';
+import { LINKED_VIDEO_MIME } from './linked-media';
 
 type VideoFile = {
   id: string;
@@ -121,6 +122,7 @@ export function ensureVideoThumbnail(
 ): Promise<boolean> {
   if (
     file.hasThumbnail ||
+    file.mimeType === LINKED_VIDEO_MIME ||
     !isGalleryVideo(file.originalFilename, file.mimeType)
   )
     return Promise.resolve(false);

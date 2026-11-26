@@ -78,6 +78,20 @@
       "when": 1794734498299,
       "tag": "0010_goofy_payback",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795666765104,
+      "tag": "0011_large_spacker_dave",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795668705580,
+      "tag": "0012_wonderful_bloodstorm",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,8 @@ import { ownedFile } from '@/features/files/service';
 import { signGet } from '@/lib/storage';
 import { id } from '@/lib/validation';
 import { respond } from '@/lib/api';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
+import { downloadLinkedVideo } from '@/lib/linked-video-page';
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
@@ -11,6 +13,8 @@ export async function GET(
   try {
     const user = await owner();
     const file = await ownedFile(user.id, id.parse((await context.params).id));
+    if (file.mimeType === LINKED_VIDEO_MIME && file.sourceUrl)
+      return downloadLinkedVideo(file.sourceUrl, file.displayName);
     // Keep large downloads off the application server. The signed URL remains
     // valid for at least 90 seconds, beyond the redirect's 60-second cache TTL.
     return NextResponse.redirect(

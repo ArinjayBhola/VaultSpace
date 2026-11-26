@@ -156,6 +156,7 @@ export async function listFiles(
         folderId: files.folderId,
         displayName: files.displayName,
         originalFilename: files.originalFilename,
+        sourceUrl: files.sourceUrl,
         mimeType: files.mimeType,
         sizeBytes: files.sizeBytes,
         createdAt: files.createdAt,

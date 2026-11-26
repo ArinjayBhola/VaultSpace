@@ -395,15 +395,26 @@
 .gallery-disabled-filter {
   opacity: 0.45;
 }
-@media (hover: none) {
+@media (hover: none), (max-width: 700px) {
   .gallery-card-actions {
-    opacity: 1;
-    pointer-events: auto;
+    display: none;
   }
-  .gallery-card-actions .icon-btn {
-    width: 34px;
-    height: 34px;
-  }
+}
+.gallery-preview-toolbar {
+  max-width: calc(100vw - 40px);
+}
+.gallery-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.gallery-preview-actions .btn {
+  min-height: 44px;
+  background: var(--surface);
+}
+.gallery-preview-actions .is-favourite {
+  color: #d49b26;
 }
 @media (max-width: 480px) {
   .gallery-delete-controls {

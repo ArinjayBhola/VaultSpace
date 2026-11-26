@@ -1,6 +1,7 @@
 'use client';
 import type { Entry } from '@zip.js/zip.js';
 import { ImagePreview } from './image-preview';
+import { LinkedVideoPreview } from './linked-video-preview';
 import { useEffect, useState } from 'react';
 import { Download, File } from 'lucide-react';
 import {
@@ -252,7 +253,8 @@ function ContentPreviewBody({
   const image = kind === 'image';
   const media = kind === 'media';
   useEffect(() => {
-    if (image || media || mimeType === 'application/pdf') return;
+    if (image || media || kind === 'embed' || mimeType === 'application/pdf')
+      return;
     const controller = new AbortController();
     async function load() {
       try {
@@ -319,6 +321,7 @@ function ContentPreviewBody({
     return () => controller.abort();
   }, [url, name, mimeType, size, extension, image, media, kind]);
   if (image) return <ImagePreview url={url} name={name} onOpen={onExpand} />;
+  if (kind === 'embed') return <LinkedVideoPreview url={url} name={name} />;
   if (mimeType === 'application/pdf')
     return <iframe title={name} src={url} className="file-pdf-frame" />;
   if (media)

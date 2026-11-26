@@ -15,6 +15,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { z } from 'zod';
 import { ApiError } from './auth';
 import { FILE_CACHE_SECONDS } from './cache-policy';
+import type { Readable } from 'node:stream';
 let client: S3Client | undefined;
 export function r2() {
   const configuration = z
@@ -69,13 +70,19 @@ export const copyObject = (
       CacheControl: 'private, no-store',
     }),
   );
-export const putObject = (key: string, body: Uint8Array, mime: string) =>
+export const putObject = (
+  key: string,
+  body: Uint8Array | Readable,
+  mime: string,
+  size?: number,
+) =>
   r2().send(
     new PutObjectCommand({
       Bucket: bucket(),
       Key: key,
       Body: body,
       ContentType: mime,
+      ContentLength: size,
     }),
   );
 export const signPut = (key: string, mime: string, size: number) =>

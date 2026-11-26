@@ -35,6 +35,8 @@ import { typeLabel, extensionOf, isGalleryVideo } from '@/lib/file-types';
 import { galleryRows } from '@/lib/gallery-layout';
 import { MediaLightbox } from '@/components/files/image-lightbox';
 import { VideoThumbnail } from '@/components/files/video-thumbnail';
+import { AddMediaLink } from '@/components/files/add-media-link';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 import type { FileResponse, VaultFile } from '@/types';
 import './gallery.css';
 
@@ -137,12 +139,15 @@ export function Gallery() {
     dialog?.kind === 'preview'
       ? files.findIndex((file) => file.id === dialog.file.id)
       : -1;
+  const previewFile =
+    dialog?.kind === 'preview' ? (files[previewIndex] ?? dialog.file) : null;
 
   function openPreview(file: VaultFile) {
     navigationRequest.current++;
     navigationInFlight.current = false;
     setNavigating(false);
     setNavigationError('');
+    setError('');
     setDialog({ kind: 'preview', file });
   }
   function closeDialog() {
@@ -353,6 +358,7 @@ export function Gallery() {
           />
         </div>
         <div className="gallery-delete-controls">
+          {!deleteMode && <AddMediaLink />}
           {deleteMode ? (
             <>
               <span className="gallery-selected-count" role="status">
@@ -570,6 +576,50 @@ export function Gallery() {
           )}
           mimeType={dialog.file.mimeType}
           downloadUrl={`/api/files/${dialog.file.id}/download`}
+          actions={
+            previewFile && (
+              <div className="gallery-preview-toolbar">
+                <div
+                  className="gallery-preview-actions"
+                  role="group"
+                  aria-label="File actions"
+                >
+                  <button
+                    type="button"
+                    className={`btn ${previewFile.starredAt ? 'is-favourite' : ''}`}
+                    aria-pressed={Boolean(previewFile.starredAt)}
+                    disabled={navigating || starBusy.includes(previewFile.id)}
+                    onClick={() => void toggleStar(previewFile)}
+                  >
+                    {starBusy.includes(previewFile.id) ? (
+                      <LoaderCircle size={16} className="vault-spinner" />
+                    ) : (
+                      <Star
+                        size={16}
+                        fill={previewFile.starredAt ? 'currentColor' : 'none'}
+                      />
+                    )}
+                    {previewFile.starredAt ? 'Remove favourite' : 'Favourite'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      closeDialog();
+                      setDialog({ kind: 'details', file: previewFile });
+                    }}
+                  >
+                    <Info size={16} /> File details
+                  </button>
+                </div>
+                {error && (
+                  <p className="notice error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
+            )
+          }
           onClose={closeDialog}
           navigation={{
             onPrevious: () => void navigatePreview(-1),
@@ -767,7 +817,9 @@ function GalleryTile({
                 <Menu.Item className="menu-item" asChild>
                   <a href={`/api/files/${file.id}/download`}>
                     <Download size={14} />
-                    Download
+                    {file.mimeType === LINKED_VIDEO_MIME
+                      ? 'Save source link'
+                      : 'Download'}
                   </a>
                 </Menu.Item>
                 <Menu.Item className="menu-item" asChild>

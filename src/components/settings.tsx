@@ -21,6 +21,8 @@ import {
 import { api, bytes } from '@/lib/client';
 import { useLocalPreference } from '@/hooks/use-local-preference';
 import { Dialog } from '@/components/ui/dialog';
+import { MediaProviderSettings } from '@/components/media-provider-settings';
+import { Link2 } from 'lucide-react';
 type Preferences = {
   maxUploadBytes: number | null;
   storageQuotaBytes: number | null;
@@ -56,9 +58,13 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
   const date = useDateFormatter();
   const router = useRouter();
   const params = useSearchParams();
-  const section = ['account', 'appearance', 'storage', 'security'].includes(
-    params.get('section') ?? '',
-  )
+  const section = [
+    'account',
+    'appearance',
+    'storage',
+    'providers',
+    'security',
+  ].includes(params.get('section') ?? '')
     ? params.get('section')!
     : 'account';
   const sections = [
@@ -85,6 +91,12 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
       label: 'Security',
       icon: ShieldCheck,
       description: 'Keep your private space protected.',
+    },
+    {
+      id: 'providers',
+      label: 'Media links',
+      icon: Link2,
+      description: 'Paste a link. We take care of the website setup.',
     },
   ];
   function changeSection(value: string) {
@@ -252,6 +264,7 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
         role="tabpanel"
         aria-labelledby={`settings-tab-${section}`}
       >
+        {section === 'providers' && <MediaProviderSettings />}
         <section
           className="card settings-section"
           data-settings-section="account"

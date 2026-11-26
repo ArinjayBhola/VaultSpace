@@ -30,6 +30,7 @@ File preparation and cleanup run through authenticated `/api/operations` request
 
 - Owner login/logout, database sessions, password changes, profile updates, and session revocation.
 - Private, verified direct uploads; real XHR progress; 16 MiB multipart parts; configurable part concurrency; retries and cancellation; duplicate checksum choices.
+- Add images, videos, and media webpage links from Overview, My files, folders, and Gallery. Direct media saves a private copy; embeddable hosted videos (including YouTube and Vimeo) use the provider's player. An automatically refreshed oEmbed directory, page discovery, Open Graph, and structured metadata provide site support without per-site handlers. Source URLs can be viewed/opened/copied from file details. Previews, cached thumbnails, moves, and private-folder gallery exclusions use the existing file model. Apply migration 0011 with `npm run db:migrate`. See [media link support and extension](MEDIA_LINKS.md) for supported behavior, limitations, and adding providers without code changes.
 - Grid/list file browsing with database pagination and sorting; nested folders with cycle checks; rename/description/move/star; virtual collections; bulk file actions.
 - Private previews and range delivery; request-generated image/PDF thumbnails; short-lived owner download signatures.
 - PDF.js reader with page thumbnails, zoom/fit/rotation/fullscreen, browser printing, text selection highlights, notes, bookmarks, and saved page/zoom.
@@ -71,6 +72,8 @@ The default per-file upload ceiling is 1 GiB, configurable up to the 5 GiB serve
 Multipart retries work during the current transfer. A failed whole-file retry starts a new upload; reload/crash resumability and pause/resume are not implemented. Abandoned sessions are cleaned up. Bulk downloads issue at most ten individual browser downloads; there is no archive generator. Browser printing opens the protected original in the browser's PDF viewer.
 
 ## Interface and validation
+
+Media links require only pasting a URL into **Add media link**. **Settings → Media links** also offers a single-link check that detects and saves website setup automatically when needed. Manual provider fields are kept under **Advanced provider settings (optional)**. Changes are stored in the database and apply immediately to new links across devices without Vercel environment variables. Apply migration 0012 with `npm run db:migrate` before using saved website setup. Built-in providers and automatic page discovery remain active.
 
 Dates and times use the viewer's device timezone (IST on an Indian device). Date filters, sharing expiration controls and upload analytics follow that same timezone. Database timestamps remain timezone-aware UTC instants. Custom Radix dropdowns and calendars support keyboard navigation; shared styled inputs and balanced typography apply throughout the app. File details fetch current metadata and refresh during preview/text preparation.
 

@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- Originals require the owner's authenticated request. */
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ZoomIn,
   ZoomOut,
@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import './image-lightbox.css';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
+import { LinkedVideoPreview } from './linked-video-preview';
 
 type ImageProps = {
   url: string;
@@ -41,11 +43,13 @@ export function MediaLightbox({
   mimeType = '',
   downloadUrl = url,
   navigation,
+  actions,
 }: ImageProps & {
   video?: boolean;
   mimeType?: string;
   downloadUrl?: string;
   navigation?: Navigation;
+  actions?: ReactNode;
 }) {
   useEffect(() => {
     if (!navigation) return;
@@ -92,7 +96,11 @@ export function MediaLightbox({
       }
       className="image-lightbox-dialog"
     >
-      {video ? (
+      {mimeType === LINKED_VIDEO_MIME ? (
+        <div style={{ width: 'min(960px, calc(100vw - 112px))' }}>
+          <LinkedVideoPreview url={url} name={name} />
+        </div>
+      ) : video ? (
         <LightboxVideo
           key={url}
           url={url}
@@ -100,6 +108,7 @@ export function MediaLightbox({
           mimeType={mimeType}
           downloadUrl={downloadUrl}
           withNavigation={Boolean(navigation)}
+          extraControlsHeight={actions ? 100 : 0}
         />
       ) : (
         <LightboxImage
@@ -107,8 +116,10 @@ export function MediaLightbox({
           url={url}
           name={name}
           withNavigation={Boolean(navigation)}
+          extraControlsHeight={actions ? 100 : 0}
         />
       )}
+      {actions}
       {navigation && (
         <>
           <button
@@ -146,7 +157,7 @@ export function MediaLightbox({
   );
 }
 
-function useLightboxViewport(withNavigation: boolean) {
+function useLightboxViewport(withNavigation: boolean, extraControlsHeight = 0) {
   const [viewport, setViewport] = useState({
     width: withNavigation ? 208 : 320,
     height: 240,
@@ -156,12 +167,12 @@ function useLightboxViewport(withNavigation: boolean) {
       setViewport({
         // Leave room for 38px arrows, a 10px gap and the viewport edge on each side.
         width: Math.max(1, window.innerWidth - (withNavigation ? 112 : 40)),
-        height: Math.max(1, window.innerHeight - 110),
+        height: Math.max(1, window.innerHeight - 110 - extraControlsHeight),
       });
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
-  }, [withNavigation]);
+  }, [withNavigation, extraControlsHeight]);
   return viewport;
 }
 
@@ -171,14 +182,16 @@ function LightboxVideo({
   mimeType,
   downloadUrl,
   withNavigation,
+  extraControlsHeight = 0,
 }: {
   url: string;
   name: string;
   mimeType: string;
   downloadUrl: string;
   withNavigation: boolean;
+  extraControlsHeight?: number;
 }) {
-  const viewport = useLightboxViewport(withNavigation);
+  const viewport = useLightboxViewport(withNavigation, extraControlsHeight);
   const [natural, setNatural] = useState({ width: 16, height: 9 });
   const [failed, setFailed] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
@@ -246,12 +259,14 @@ function LightboxImage({
   url,
   name,
   withNavigation,
+  extraControlsHeight = 0,
 }: {
   url: string;
   name: string;
   withNavigation: boolean;
+  extraControlsHeight?: number;
 }) {
-  const viewport = useLightboxViewport(withNavigation);
+  const viewport = useLightboxViewport(withNavigation, extraControlsHeight);
   const [natural, setNatural] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
   const [error, setError] = useState(false);

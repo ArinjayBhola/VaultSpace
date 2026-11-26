@@ -3,7 +3,7 @@ import { useDateFormatter } from '@/hooks/use-date-formatter';
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { Dialog } from '@/components/ui/dialog';
-import { canPreviewFile, rasterTypes } from '@/lib/file-types';
+import { canPreviewFile, rasterTypes, typeLabel } from '@/lib/file-types';
 import { ImageLightbox } from './image-lightbox';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -20,6 +20,8 @@ import { api, bytes } from '@/lib/client';
 import type { VaultFile } from '@/types';
 import { FileSharing } from '@/components/sharing/file-sharing';
 import { FileMetadataEditor } from './metadata-editor';
+import { SourceLink } from './source-link';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 const ContentPreview = dynamic(
   () => import('./content-preview').then((module) => module.ContentPreview),
   {
@@ -43,6 +45,7 @@ export function FileWorkspace({ id }: { id: string }) {
     );
   if (!data) return <div className="skeleton" style={{ height: 400 }} />;
   const file = data.file;
+  const linked = file.mimeType === LINKED_VIDEO_MIME;
   const supported = canPreviewFile(
     file.displayName,
     file.mimeType,
@@ -59,13 +62,19 @@ export function FileWorkspace({ id }: { id: string }) {
         <div>
           <span className="section-eyebrow">FILE WORKSPACE</span>
           <h1>{file.displayName}</h1>
-          <p>{file.description || 'Your original file is stored privately.'}</p>
+          <p>
+            {file.description ||
+              (linked
+                ? 'Hosted video. Playback and availability are controlled by its provider.'
+                : 'Your original file is stored privately.')}
+          </p>
         </div>
         <div className="file-page-actions">
+          <SourceLink url={file.sourceUrl} />
           <FileMetadataEditor key={file.id} file={file} />
           <a className="btn primary" href={'/api/files/' + id + '/download'}>
             <Download size={16} />
-            Download
+            {linked ? 'Save source link' : 'Download'}
           </a>
         </div>
       </div>
@@ -106,10 +115,10 @@ export function FileWorkspace({ id }: { id: string }) {
               <File size={15} />
               Type
             </dt>
-            <dd>{file.mimeType}</dd>
+            <dd>{linked ? typeLabel('', file.mimeType) : file.mimeType}</dd>
             <dt>
               <HardDrive size={15} />
-              Size
+              {linked ? 'Saved link size' : 'Size'}
             </dt>
             <dd>{bytes(file.sizeBytes)}</dd>
             <dt>
@@ -158,7 +167,7 @@ export function FileWorkspace({ id }: { id: string }) {
             </button>
             <a className="btn primary" href={'/api/files/' + id + '/download'}>
               <Download size={16} />
-              Download original
+              {linked ? 'Save source link' : 'Download original'}
             </a>
           </div>
         </Dialog>

@@ -18,6 +18,7 @@ import {
 import { api, bytes } from '@/lib/client';
 import { userTimeZone } from '@/lib/time';
 import type { Analytics } from '@/types';
+import { AddMediaLink } from '@/components/files/add-media-link';
 
 export function Overview({
   onUpload,
@@ -73,6 +74,7 @@ export function Overview({
               Upload files
               <ArrowUpRight size={14} />
             </button>
+            <AddMediaLink />
             <button className="btn" onClick={onCreateFolder}>
               <FolderPlus size={16} />
               New folder

@@ -12,6 +12,8 @@ import { respond } from '@/lib/api';
 import { db } from '@/db';
 import { files } from '@/db/schema';
 import { eq, and, sql } from 'drizzle-orm';
+import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
+import { linkedVideoPage } from '@/lib/linked-video-page';
 export const dynamic = 'force-dynamic';
 export async function GET(
   request: Request,
@@ -40,7 +42,9 @@ export async function GET(
     }
     const object = await getObject(
       thumbnail && file.thumbnailKey ? file.thumbnailKey : file.r2ObjectKey,
-      range ?? undefined,
+      file.mimeType === LINKED_VIDEO_MIME && !thumbnail
+        ? undefined
+        : (range ?? undefined),
     );
     if (
       !thumbnail &&
@@ -56,6 +60,13 @@ export async function GET(
             sql`(${files.lastAccessedAt} is null or ${files.lastAccessedAt}<now()-interval '5 minutes')`,
           ),
         );
+    if (!thumbnail && file.mimeType === LINKED_VIDEO_MIME) {
+      if (!object.Body) throw new Error('Linked video is unavailable');
+      return linkedVideoPage(
+        await object.Body.transformToString(),
+        cacheHeaders,
+      );
+    }
     const headers = new Headers({
       'Content-Type':
         thumbnail && file.thumbnailKey ? 'image/webp' : file.mimeType,

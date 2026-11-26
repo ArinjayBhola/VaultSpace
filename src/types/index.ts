@@ -6,6 +6,7 @@ export type VaultFile = {
   folderId: string | null;
   displayName: string;
   originalFilename: string;
+  sourceUrl?: string | null;
   mimeType: string;
   sizeBytes: number;
   createdAt: string;

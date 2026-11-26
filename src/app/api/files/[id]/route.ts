@@ -31,6 +31,7 @@ export async function GET(
         lastAccessedAt: file.lastAccessedAt,
         displayName: file.displayName,
         originalFilename: file.originalFilename,
+        sourceUrl: file.sourceUrl,
         mimeType: file.mimeType,
         sizeBytes: file.sizeBytes,
         createdAt: file.createdAt,
