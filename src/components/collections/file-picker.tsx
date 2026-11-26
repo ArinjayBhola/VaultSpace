@@ -208,7 +208,9 @@ function ExistingFilePicker({
                   {file.displayName}
                 </span>
               </label>
-              <span className="muted">{bytes(file.sizeBytes)}</span>
+              <span className="muted">
+                {file.externalMedia ? 'Link' : bytes(file.sizeBytes)}
+              </span>
               <Tooltip label={`Preview ${file.displayName}`}>
                 <button
                   type="button"

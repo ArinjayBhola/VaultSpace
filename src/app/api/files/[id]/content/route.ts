@@ -14,6 +14,7 @@ import { files } from '@/db/schema';
 import { eq, and, sql } from 'drizzle-orm';
 import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 import { linkedVideoPage } from '@/lib/linked-video-page';
+import { externalLinkResponse } from '@/lib/external-link-response';
 export const dynamic = 'force-dynamic';
 export async function GET(
   request: Request,
@@ -40,6 +41,21 @@ export async function GET(
     if (!range && matchesETag(request.headers.get('if-none-match'), etag)) {
       return new Response(null, { status: 304, headers: cacheHeaders });
     }
+    if (file.externalMedia && file.sourceUrl) {
+      if (!thumbnail)
+        await db()
+          .update(files)
+          .set({ lastAccessedAt: new Date() })
+          .where(eq(files.id, file.id));
+      return externalLinkResponse(
+        file.externalMedia,
+        file.sourceUrl,
+        file.displayName,
+        cacheHeaders,
+        thumbnail,
+      );
+    }
+    if (!file.r2ObjectKey) throw new Error('File content is unavailable');
     const object = await getObject(
       thumbnail && file.thumbnailKey ? file.thumbnailKey : file.r2ObjectKey,
       file.mimeType === LINKED_VIDEO_MIME && !thumbnail

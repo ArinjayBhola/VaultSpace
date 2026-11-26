@@ -1,4 +1,4 @@
-import { LINKED_VIDEO_MIME } from './linked-media';
+import { LINKED_VIDEO_MIME, BOOKMARK_MIME } from './linked-media';
 export const rasterTypes = [
   'image/jpeg',
   'image/png',
@@ -119,6 +119,7 @@ export function extensionForMime(mime: string) {
 }
 // Keep preview availability and rendering on the same capability map.
 export function filePreviewKind(name: string, mime: string) {
+  if (mime === BOOKMARK_MIME) return 'link';
   if (mime === LINKED_VIDEO_MIME) return 'embed';
   const extension = extensionForMime(mime) || extensionOf(name);
   if (rasterTypes.includes(mime)) return 'image';
@@ -161,6 +162,7 @@ export function canPreviewFile(name: string, mime: string, size: number) {
   return kind !== null && (kind !== 'office' || size <= 20 * 1024 * 1024);
 }
 export function typeLabel(extension: string, mime: string) {
+  if (mime === BOOKMARK_MIME) return 'Saved link';
   if (mime === LINKED_VIDEO_MIME) return 'Linked video';
   return extension
     ? extension.toUpperCase()

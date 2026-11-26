@@ -4,7 +4,8 @@ import { FILE_CACHE_SECONDS } from './cache-policy';
 
 type ContentIdentity = {
   id: string;
-  r2ObjectKey: string;
+  r2ObjectKey: string | null;
+  externalMedia?: unknown;
   checksum: string | null;
   sizeBytes: number;
   mimeType: string;
@@ -29,6 +30,7 @@ export function contentETag(file: ContentIdentity, thumbnail = false) {
       : [
           file.id,
           file.r2ObjectKey,
+          file.externalMedia ?? null,
           file.checksum,
           file.sizeBytes,
           file.mimeType,

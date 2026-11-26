@@ -95,6 +95,40 @@ type PageMedia = {
   images: string[];
   videoPage: boolean;
 };
+// oEmbed discovery can be published in an HTTP Link header as well as HTML.
+export function headerOembedLinks(
+  value: string | string[] | undefined,
+  base: string,
+) {
+  if (!value) return [];
+  const links: string[] = [];
+  for (const entry of (Array.isArray(value) ? value.join(',') : value).split(
+    /,(?=\s*<)/,
+  )) {
+    const target = /^\s*<([^>]+)>/.exec(entry)?.[1];
+    if (!target) continue;
+    const parameters = new Map<string, string>();
+    const rest = entry.slice(entry.indexOf('>') + 1);
+    for (const match of rest.matchAll(
+      /;\s*([a-z0-9_-]+)\s*=\s*(?:"([^"]*)"|([^;\s]+))/gi,
+    ))
+      parameters.set(
+        match[1].toLowerCase(),
+        (match[2] ?? match[3]).toLowerCase(),
+      );
+    if (
+      !parameters.get('rel')?.split(/\s+/).includes('alternate') ||
+      parameters.get('type') !== 'application/json+oembed'
+    )
+      continue;
+    try {
+      links.push(parseMediaUrl(new URL(target, base).href).href);
+    } catch {
+      /* Ignore malformed discovery URLs. */
+    }
+  }
+  return [...new Set(links)].slice(0, 3);
+}
 export function pageMedia(html: string, base: string): PageMedia {
   const metadata = new Map<string, string[]>();
   const result: PageMedia = {
@@ -329,13 +363,15 @@ export async function resolveMediaLink(
     };
   };
   let advertisedVideo = false;
+  let providerIssue = '';
   const fromOembed = async (
     endpoint: string,
     provider: string,
+    resourceUrl = sourceUrl.href,
   ): Promise<ResolvedMediaLink | null> => {
     try {
       const url = parseMediaUrl(endpoint.replace('{format}', 'json'));
-      url.searchParams.set('url', sourceUrl.href);
+      url.searchParams.set('url', resourceUrl);
       url.searchParams.set('format', 'json');
       url.searchParams.set('maxwidth', '1280');
       const { body } = await readPublicResource(
@@ -362,7 +398,7 @@ export async function resolveMediaLink(
           title: data.title,
         };
       if (['video', 'rich'].includes(data.type) && data.html) {
-        const embed = embedFromHtml(data.html, sourceUrl.href);
+        const embed = embedFromHtml(data.html, resourceUrl);
         if (embed.frame)
           return await frame(
             embed.frame,
@@ -373,8 +409,14 @@ export async function resolveMediaLink(
         if (embed.media)
           return { kind: 'file', url: embed.media, title: data.title };
       }
-    } catch {
+      providerIssue =
+        'The website returned media information without a supported player or image URL.';
+    } catch (error) {
       signal.throwIfAborted();
+      providerIssue =
+        error instanceof RemoteMediaError
+          ? error.message
+          : 'The website returned preview information that the app could not read.';
     }
     return null;
   };
@@ -419,10 +461,20 @@ export async function resolveMediaLink(
     Buffer.concat(pageChunks).toString('utf8'),
     resource.url.href,
   );
+  page.oembed = [
+    ...new Set([
+      ...headerOembedLinks(resource.response.headers.link, resource.url.href),
+      ...page.oembed,
+    ]),
+  ].slice(0, 3);
   page.videoPage ||= advertisedVideo;
   for (const endpoint of page.oembed) {
     if (tried.has(endpoint)) continue;
-    const resolved = await fromOembed(endpoint, page.provider);
+    const resolved = await fromOembed(
+      endpoint,
+      page.provider,
+      resource.url.href,
+    );
     if (resolved) {
       const savedEndpoint = parseMediaUrl(endpoint);
       for (const parameter of ['url', 'format', 'maxwidth', 'maxheight'])
@@ -468,6 +520,9 @@ export async function resolveMediaLink(
   if (!page.videoPage && page.images[0])
     return { kind: 'file', url: page.images[0], title: page.title };
   throw new RemoteMediaError(
-    'This page does not expose a playable embed or downloadable image/video. It may require login, block embedding, or use a protected player. Try the direct media URL or upload the file.',
+    providerIssue ||
+      (page.frames.length || page.videos.length
+        ? 'The page advertises media, but the app could not validate its preview.'
+        : 'The app could not find readable preview information in the page response.'),
   );
 }

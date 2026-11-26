@@ -22,7 +22,7 @@ import { respond, originGuard, readJSON } from '@/lib/api';
 import { id, name, validFile, canTransition } from '@/lib/validation';
 import { checkFolder } from '@/features/files/service';
 import * as storage from '@/lib/storage';
-import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
+import { LINKED_VIDEO_MIME, BOOKMARK_MIME } from '@/lib/linked-media';
 const PART_SIZE = 16 * 1024 * 1024;
 export const maxDuration = 300;
 export async function GET(request: Request) {
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     const scope = await folderScope(user.id);
     const input = inputSchema.parse(await readJSON(request));
     if (input.action === 'create') {
-      if (input.mime === LINKED_VIDEO_MIME)
+      if (input.mime === LINKED_VIDEO_MIME || input.mime === BOOKMARK_MIME)
         throw new ApiError(
           400,
           'INVALID_FILE',

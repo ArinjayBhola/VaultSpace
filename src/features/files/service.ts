@@ -157,6 +157,7 @@ export async function listFiles(
         displayName: files.displayName,
         originalFilename: files.originalFilename,
         sourceUrl: files.sourceUrl,
+        externalMedia: files.externalMedia,
         mimeType: files.mimeType,
         sizeBytes: files.sizeBytes,
         createdAt: files.createdAt,
@@ -173,7 +174,7 @@ export async function listFiles(
         // Column interpolation in single-table projections loses its table
         // qualifier. Keep the outer file ID qualified inside this subquery.
         activeShareCount: sql<number>`(select count(*)::int from share_links s where s.file_id=${sql.identifier('files')}.${sql.identifier('id')} and s.revoked_at is null and (s.expires_at is null or s.expires_at>now()))`,
-        hasThumbnail: sql<boolean>`${files.thumbnailKey} is not null`,
+        hasThumbnail: sql<boolean>`(${files.thumbnailKey} is not null or ${files.externalMedia}->>'kind' = 'image' or ${files.externalMedia}->>'posterUrl' is not null) is true`,
         thumbnailVersion: files.processingVersion,
         relevance: q ? ranking : sql<number>`0`,
       })

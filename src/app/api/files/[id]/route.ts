@@ -32,6 +32,7 @@ export async function GET(
         displayName: file.displayName,
         originalFilename: file.originalFilename,
         sourceUrl: file.sourceUrl,
+        externalMedia: file.externalMedia,
         mimeType: file.mimeType,
         sizeBytes: file.sizeBytes,
         createdAt: file.createdAt,
@@ -43,7 +44,11 @@ export async function GET(
         pageCount: file.pageCount,
         width: file.width,
         height: file.height,
-        hasThumbnail: Boolean(file.thumbnailKey),
+        hasThumbnail: Boolean(
+          file.thumbnailKey ||
+          file.externalMedia?.kind === 'image' ||
+          file.externalMedia?.posterUrl,
+        ),
         thumbnailVersion: file.processingVersion,
         relevance: 0,
       },

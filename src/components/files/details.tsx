@@ -59,7 +59,8 @@ export function FileDetails({
   const file = data.file;
   const pdf = file.mimeType === 'application/pdf';
   const image = rasterTypes.includes(file.mimeType);
-  const linked = file.mimeType === LINKED_VIDEO_MIME;
+  const linked =
+    Boolean(file.externalMedia) || file.mimeType === LINKED_VIDEO_MIME;
   const video = isGalleryVideo(file.originalFilename, file.mimeType);
   const waiting = file.processingStatus === 'pending';
   const preparing = file.processingStatus === 'processing';
@@ -186,14 +187,27 @@ export function FileDetails({
             {pdf ? <FileText size={14} /> : <ImageIcon size={14} />}{' '}
             {pdf
               ? 'PDF document'
-              : video
+              : linked
                 ? typeLabel('', file.mimeType)
-                : file.mimeType.replace('image/', '').toUpperCase() + ' image'}
+                : video
+                  ? typeLabel('', file.mimeType)
+                  : file.mimeType.replace('image/', '').toUpperCase() +
+                    ' image'}
           </dd>
         </div>
         <div>
-          <dt>{linked ? 'Saved link size' : 'File size'}</dt>
-          <dd>{bytes(file.sizeBytes)}</dd>
+          <dt>
+            {file.externalMedia
+              ? 'Storage'
+              : linked
+                ? 'Saved link size'
+                : 'File size'}
+          </dt>
+          <dd>
+            {file.externalMedia
+              ? 'Link only — no stored media'
+              : bytes(file.sizeBytes)}
+          </dd>
         </div>
         {pdf && (
           <div>
@@ -244,20 +258,24 @@ export function FileDetails({
           </span>
         </div>
         <p>
-          {ready
-            ? pdf
-              ? 'Your PDF thumbnail is ready.'
-              : file.mimeType.startsWith('image/')
-                ? 'Your image preview is ready.'
-                : linked
-                  ? 'This video plays through its provider. Provider availability and embedding settings apply.'
-                  : 'Your original file is ready to open or download.'
-            : waiting || preparing
+          {file.externalMedia
+            ? file.externalMedia.kind === 'bookmark'
+              ? 'Bookmark saved. Use the source URL to open the page or copy its link.'
+              : 'External media link. Images and videos load from the original website.'
+            : ready
               ? pdf
-                ? 'Generating a first-page thumbnail. Your original is available now.'
-                : 'Preparing a smaller preview. Your original is available now.'
-              : data.processingError ||
-                'The original is available. Retry to generate its thumbnail.'}
+                ? 'Your PDF thumbnail is ready.'
+                : file.mimeType.startsWith('image/')
+                  ? 'Your image preview is ready.'
+                  : linked
+                    ? 'This video plays through its provider. Provider availability and embedding settings apply.'
+                    : 'Your original file is ready to open or download.'
+              : waiting || preparing
+                ? pdf
+                  ? 'Generating a first-page thumbnail. Your original is available now.'
+                  : 'Preparing a smaller preview. Your original is available now.'
+                : data.processingError ||
+                  'The original is available. Retry to generate its thumbnail.'}
         </p>
         {!ready && !preparing && (
           <button

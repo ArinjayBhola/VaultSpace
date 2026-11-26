@@ -1,5 +1,6 @@
 export function activityLabel(event: string) {
   const labels: Record<string, string> = {
+    link_saved: 'Saved an external link',
     file_uploaded: 'Added a new file',
     file_renamed: 'Updated a file',
     file_move: 'Moved a file',

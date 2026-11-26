@@ -1,4 +1,6 @@
+import type { ExternalMedia } from '@/lib/linked-media';
 export type VaultFile = {
+  externalMedia?: ExternalMedia | null;
   activeShareCount?: number;
   folderProtected?: boolean;
   lastAccessedAt: string | null;

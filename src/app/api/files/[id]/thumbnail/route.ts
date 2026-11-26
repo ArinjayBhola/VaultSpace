@@ -27,6 +27,12 @@ export async function POST(
     const user = await owner();
     const fileId = id.parse((await context.params).id);
     const file = await ownedFile(user.id, fileId);
+    if (file.externalMedia)
+      throw new ApiError(
+        400,
+        'EXTERNAL_LINK',
+        'External links use previews from their source website.',
+      );
     if (!isGalleryVideo(file.originalFilename, file.mimeType))
       throw new ApiError(
         400,

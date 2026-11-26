@@ -17,7 +17,7 @@ export function EditableFileName({
   disabled?: boolean;
   onRename: (file: VaultFile, name: string) => Promise<void>;
 }) {
-  const parts = splitFileName(file.displayName);
+  const parts = splitFileName(file.displayName, !file.externalMedia);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(parts.baseName);
   const [saving, setSaving] = useState(false);
@@ -104,7 +104,7 @@ export function EditableFileName({
       return;
     }
     const parsed = fileNameSchema.safeParse(
-      withFileExtension(file.displayName, draft),
+      withFileExtension(file.displayName, draft, !file.externalMedia),
     );
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Enter a valid file name.');
@@ -216,7 +216,7 @@ export function EditableFileName({
                 className="vault-spinner"
                 aria-hidden="true"
               />
-              {withFileExtension(file.displayName, draft)}
+              {withFileExtension(file.displayName, draft, !file.externalMedia)}
             </span>
           ) : (
             <>

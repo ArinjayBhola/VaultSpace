@@ -45,7 +45,8 @@ export function FileWorkspace({ id }: { id: string }) {
     );
   if (!data) return <div className="skeleton" style={{ height: 400 }} />;
   const file = data.file;
-  const linked = file.mimeType === LINKED_VIDEO_MIME;
+  const linked =
+    Boolean(file.externalMedia) || file.mimeType === LINKED_VIDEO_MIME;
   const supported = canPreviewFile(
     file.displayName,
     file.mimeType,
@@ -64,9 +65,11 @@ export function FileWorkspace({ id }: { id: string }) {
           <h1>{file.displayName}</h1>
           <p>
             {file.description ||
-              (linked
-                ? 'Hosted video. Playback and availability are controlled by its provider.'
-                : 'Your original file is stored privately.')}
+              (file.externalMedia
+                ? 'Saved external link. Content stays on its original website.'
+                : linked
+                  ? 'Hosted video. Playback and availability are controlled by its provider.'
+                  : 'Your original file is stored privately.')}
           </p>
         </div>
         <div className="file-page-actions">
@@ -120,7 +123,11 @@ export function FileWorkspace({ id }: { id: string }) {
               <HardDrive size={15} />
               {linked ? 'Saved link size' : 'Size'}
             </dt>
-            <dd>{bytes(file.sizeBytes)}</dd>
+            <dd>
+              {file.externalMedia
+                ? 'Link only — no stored media'
+                : bytes(file.sizeBytes)}
+            </dd>
             <dt>
               <Calendar size={15} />
               Uploaded

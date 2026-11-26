@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parseMediaUrl } from './remote-media';
+import { externalLinkUrl } from './linked-media';
 
 const descriptorSchema = z.object({
   version: z.literal(1),
@@ -41,7 +42,7 @@ export function linkedVideoPage(bytes: string, headers: Headers) {
 }
 
 export function downloadLinkedVideo(source: string, name: string) {
-  const url = parseMediaUrl(source);
+  const url = externalLinkUrl(source);
   return new Response(`[InternetShortcut]\r\nURL=${url.href}\r\n`, {
     headers: {
       'Content-Type': 'application/octet-stream',

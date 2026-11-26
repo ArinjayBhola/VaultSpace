@@ -547,7 +547,7 @@ export function Gallery() {
         }
         description={
           dialog
-            ? `${bytes(dialog.file.sizeBytes)} · ${dialog.kind === 'preview' ? 'File preview' : dialog.file.displayName}`
+            ? `${dialog.file.externalMedia ? 'External link' : bytes(dialog.file.sizeBytes)} · ${dialog.kind === 'preview' ? 'File preview' : dialog.file.displayName}`
             : ''
         }
       >
@@ -817,7 +817,7 @@ function GalleryTile({
                 <Menu.Item className="menu-item" asChild>
                   <a href={`/api/files/${file.id}/download`}>
                     <Download size={14} />
-                    {file.mimeType === LINKED_VIDEO_MIME
+                    {file.externalMedia || file.mimeType === LINKED_VIDEO_MIME
                       ? 'Save source link'
                       : 'Download'}
                   </a>

@@ -25,10 +25,10 @@ export function SourceLink({ url }: { url?: string | null }) {
         open={open}
         onOpenChange={setOpen}
         title="Source URL"
-        description="The original link used to add this media. Hosted videos play through their provider; imported files have a saved copy."
+        description="View, open, or copy the original source URL."
       >
         <label className="form-field">
-          Original image or video URL
+          Original URL
           <Input
             value={url}
             readOnly

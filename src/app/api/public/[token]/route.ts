@@ -16,6 +16,7 @@ import {
 import { getObject } from '@/lib/storage';
 import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 import { linkedVideoPage, downloadLinkedVideo } from '@/lib/linked-video-page';
+import { externalLinkResponse } from '@/lib/external-link-response';
 import {
   contentETag,
   matchesETag,
@@ -59,6 +60,7 @@ export async function POST(request: Request, context: Context) {
       mimeType: row.file.mimeType,
       size: row.file.sizeBytes,
       contentUrl: `/api/public/${token}`,
+      external: Boolean(row.file.externalMedia),
     };
   });
 }
@@ -81,6 +83,17 @@ export async function GET(request: Request, context: Context) {
     if (range && ifRange && ifRange !== etag) range = null;
     if (!range && matchesETag(request.headers.get('if-none-match'), etag))
       return new Response(null, { status: 304, headers: cacheHeaders });
+    if (row.file.externalMedia && row.file.sourceUrl) {
+      if (new URL(request.url).searchParams.get('download') === '1')
+        return downloadLinkedVideo(row.file.sourceUrl, row.file.displayName);
+      return externalLinkResponse(
+        row.file.externalMedia,
+        row.file.sourceUrl,
+        row.file.displayName,
+        cacheHeaders,
+      );
+    }
+    if (!row.file.r2ObjectKey) throw new Error('File content is unavailable');
     const object = await getObject(
       row.file.r2ObjectKey,
       row.file.mimeType === LINKED_VIDEO_MIME

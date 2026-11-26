@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
-import { mediaProviders, settings } from '@/db/schema';
+import { mediaProviders } from '@/db/schema';
 import { vaultWriteLock } from '@/db/lock';
-import { owner, ApiError } from '@/lib/auth';
+import { owner } from '@/lib/auth';
 import { originGuard, readJSON, respond } from '@/lib/api';
 import { listMediaProviders } from '@/features/media-providers/service';
 import { providerDefinitions } from '@/lib/media-provider';
@@ -17,10 +17,7 @@ export async function POST(request: Request) {
     const { url } = z
       .object({ url: z.string().trim().min(1).max(8192) })
       .parse(await readJSON(request));
-    const [[preferences], providers] = await Promise.all([
-      db().select().from(settings).where(eq(settings.ownerId, user.id)),
-      listMediaProviders(user.id),
-    ]);
+    const providers = await listMediaProviders(user.id);
     let result: Awaited<ReturnType<typeof checkMediaLink>>;
     try {
       result = await checkMediaLink(
@@ -28,18 +25,14 @@ export async function POST(request: Request) {
         AbortSignal.any([request.signal, AbortSignal.timeout(45000)]),
         new URL(request.url).origin,
         providerDefinitions(providers),
-        Math.min(
-          Number(process.env.MAX_UPLOAD_BYTES || 1073741824),
-          5 * 1024 ** 3,
-          preferences?.maxUploadBytes ?? Infinity,
-        ),
       );
     } catch {
-      throw new ApiError(
-        400,
-        'LINK_UNAVAILABLE',
-        'We could not read an image or video from this link. Make sure it opens without signing in, try a direct image/video link, or upload the file instead.',
-      );
+      return {
+        kind: 'bookmark',
+        message:
+          'A preview is not available. You can still save this URL as a bookmark.',
+        providers,
+      };
     }
     let saved = false;
     if (result.provider) {

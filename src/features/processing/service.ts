@@ -53,9 +53,11 @@ async function executeOperation(job: Operation) {
           sql`${uploads.status} in ('pending','verifying')`,
         ),
       );
-    await storage.deleteObject(file.r2ObjectKey);
-    await storage.deleteObject(`derived/${file.id}/thumbnail.webp`);
-    if (file.thumbnailKey) await storage.deleteObject(file.thumbnailKey);
+    if (!file.externalMedia) {
+      if (file.r2ObjectKey) await storage.deleteObject(file.r2ObjectKey);
+      await storage.deleteObject(`derived/${file.id}/thumbnail.webp`);
+      if (file.thumbnailKey) await storage.deleteObject(file.thumbnailKey);
+    }
     const staging = await db()
       .select()
       .from(uploads)
@@ -99,7 +101,7 @@ async function executeOperation(job: Operation) {
       .where(eq(processingJobs.id, job.id));
     return { skipped: true };
   }
-  if (!needsThumbnail(file.mimeType)) {
+  if (file.externalMedia || !needsThumbnail(file.mimeType)) {
     await db().transaction(async (tx) => {
       await tx.execute(vaultWriteLock);
       const changed = await tx
@@ -153,6 +155,7 @@ async function executeOperation(job: Operation) {
     .where(
       and(eq(files.id, file.id), eq(files.processingVersion, job.generation)),
     );
+  if (!file.r2ObjectKey) throw new Error('Original file is unavailable');
   const object = await storage.getObject(file.r2ObjectKey);
   if (!object.Body) throw new Error('Original object is unavailable.');
   const body = await object.Body.transformToByteArray();

@@ -14,7 +14,7 @@ export function LinkedVideoPreview({
       title={name}
       allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
       allowFullScreen
-      sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+      sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="strict-origin-when-cross-origin"
       style={{
         display: 'block',

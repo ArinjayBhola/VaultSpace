@@ -25,6 +25,7 @@ export function PublicShare({ token }: { token: string }) {
     mimeType: string;
     size: number;
     contentUrl: string;
+    external?: boolean;
   } | null>(null);
   const [presenceError, setPresenceError] = useState('');
   useEffect(() => {
@@ -143,7 +144,8 @@ export function PublicShare({ token }: { token: string }) {
               </p>
             )}
             <p className="muted">
-              {bytes(file.size)} · Access stays active while you view this page
+              {file.external ? 'External link' : bytes(file.size)} · Access
+              stays active while you view this page
             </p>
             <ContentPreview
               url={file.contentUrl}
@@ -155,14 +157,14 @@ export function PublicShare({ token }: { token: string }) {
               <a
                 className="btn"
                 href={
-                  file.mimeType === LINKED_VIDEO_MIME
+                  file.external || file.mimeType === LINKED_VIDEO_MIME
                     ? file.contentUrl + '?download=1'
                     : file.contentUrl
                 }
                 download={file.name}
               >
                 <Download size={16} />
-                {file.mimeType === LINKED_VIDEO_MIME
+                {file.external || file.mimeType === LINKED_VIDEO_MIME
                   ? 'Save source link'
                   : 'Download original'}
               </a>

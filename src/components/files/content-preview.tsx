@@ -253,7 +253,13 @@ function ContentPreviewBody({
   const image = kind === 'image';
   const media = kind === 'media';
   useEffect(() => {
-    if (image || media || kind === 'embed' || mimeType === 'application/pdf')
+    if (
+      image ||
+      media ||
+      kind === 'embed' ||
+      kind === 'link' ||
+      mimeType === 'application/pdf'
+    )
       return;
     const controller = new AbortController();
     async function load() {
@@ -321,7 +327,8 @@ function ContentPreviewBody({
     return () => controller.abort();
   }, [url, name, mimeType, size, extension, image, media, kind]);
   if (image) return <ImagePreview url={url} name={name} onOpen={onExpand} />;
-  if (kind === 'embed') return <LinkedVideoPreview url={url} name={name} />;
+  if (kind === 'embed' || kind === 'link')
+    return <LinkedVideoPreview url={url} name={name} />;
   if (mimeType === 'application/pdf')
     return <iframe title={name} src={url} className="file-pdf-frame" />;
   if (media)

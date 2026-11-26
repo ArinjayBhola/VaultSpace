@@ -13,8 +13,12 @@ export async function GET(
   try {
     const user = await owner();
     const file = await ownedFile(user.id, id.parse((await context.params).id));
-    if (file.mimeType === LINKED_VIDEO_MIME && file.sourceUrl)
+    if (
+      (file.externalMedia || file.mimeType === LINKED_VIDEO_MIME) &&
+      file.sourceUrl
+    )
       return downloadLinkedVideo(file.sourceUrl, file.displayName);
+    if (!file.r2ObjectKey) throw new Error('File content is unavailable');
     // Keep large downloads off the application server. The signed URL remains
     // valid for at least 90 seconds, beyond the redirect's 60-second cache TTL.
     return NextResponse.redirect(

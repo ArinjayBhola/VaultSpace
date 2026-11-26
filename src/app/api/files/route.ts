@@ -142,8 +142,9 @@ export async function POST(request: Request) {
     if (input.operation === 'rename') {
       const file = await ownedFile(user.id, input.id);
       if (
+        !file.externalMedia &&
         splitFileName(input.name).extension !==
-        splitFileName(file.displayName).extension
+          splitFileName(file.displayName).extension
       )
         throw new ApiError(
           400,

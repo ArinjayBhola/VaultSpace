@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { ExternalMedia } from '@/lib/linked-media';
 import {
   pgTable,
   text,
@@ -142,11 +143,12 @@ export const files = pgTable(
     displayName: text('display_name').notNull(),
     originalFilename: text('original_filename').notNull(),
     sourceUrl: text('source_url'),
+    externalMedia: jsonb('external_media').$type<ExternalMedia>(),
     description: text('description').notNull().default(''),
     mimeType: text('mime_type').notNull(),
     extension: text('extension').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
-    r2ObjectKey: text('r2_object_key').notNull().unique(),
+    r2ObjectKey: text('r2_object_key').unique(),
     checksum: text('checksum'),
     width: integer('width'),
     height: integer('height'),
@@ -171,7 +173,11 @@ export const files = pgTable(
     index('files_mime').on(t.mimeType),
     index('files_starred').on(t.starredAt),
     index('files_checksum').on(t.checksum),
-    check('file_size_positive', sql`${t.sizeBytes} > 0`),
+    check('file_size_positive', sql`${t.sizeBytes} >= 0`),
+    check(
+      'file_storage_shape',
+      sql`(${t.externalMedia} is null and ${t.r2ObjectKey} is not null and ${t.sizeBytes} > 0) or (${t.externalMedia} is not null and ${t.r2ObjectKey} is null and ${t.sizeBytes} = 0)`,
+    ),
   ],
 );
 export const collections = pgTable('collections', {

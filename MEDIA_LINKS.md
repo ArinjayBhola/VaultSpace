@@ -1,6 +1,8 @@
 # Media links
 
-Use **Add media link** on Overview, My files, a folder, or Gallery. Links use normal file records: rename, star, collection membership, folder moves, trash/restore, sharing, and private-folder gallery exclusions apply. File details and the file page offer **View source URL**, **Open URL**, and **Copy link**.
+Use **Add media link** on Overview, My files, a folder, or Gallery, then **Save link**. External links store URL and preview metadata in the database only. They never create R2 objects, upload sessions, stored thumbnails, or media-processing jobs. Use **Upload files** to store actual file bytes in Cloudflare R2.
+
+Links use normal file records: rename, star, collection membership, folder moves, trash/restore, sharing, and private-folder gallery exclusions apply. File details and the file page offer **View source URL**, **Open URL**, and **Copy link**. Detected images/videos appear in Gallery outside private folders. Plain bookmarks appear in files/folders and collections, not Gallery.
 
 ## How support grows dynamically
 
@@ -8,17 +10,19 @@ The resolver uses standards rather than a fixed list of site handlers:
 
 1. Match the submitted URL against the [oEmbed provider directory](https://oembed.com/providers.json), refreshed at most once every 24 hours per server instance. A bundled snapshot of 411 directory entries is the fallback if the directory is unavailable. Directory membership does not guarantee a playable result.
 2. Ask a matching provider for an image URL or player iframe. YouTube watch/short/live/share URLs and Vimeo URLs follow this same path, without YouTube/Vimeo-specific application handlers.
-3. If needed, fetch the webpage and discover its `application/json+oembed` endpoint, including providers absent from the directory.
+3. If needed, fetch the webpage and discover its `application/json+oembed` endpoint from HTML or HTTP `Link` headers, including providers absent from the directory. Redirected links use the final page URL for the metadata request and relative player URLs, while retaining the originally submitted source URL.
 4. Fall back to Open Graph/Twitter player metadata, JSON-LD `VideoObject`/`ImageObject`, and native HTML video sources or published image metadata.
-5. Validate the result before saving. Pages with video metadata are not silently converted into poster-only image entries when their video is unavailable.
+5. Validate a preview before saving. If detection fails, show a warning and **Save link anyway**; no record is created until that confirmation. Users can also choose **Just save the link — skip the preview**, which saves immediately without contacting the external site. Pages with video metadata are not silently converted into poster-only image entries.
 
-Direct images/videos are downloaded to private R2 storage and retain the submitted source URL. Recognized image formats that the browser cannot display directly are converted to WebP when the installed image decoder supports them, within the existing processing byte limit (at most 50 MiB) and a 40-megapixel input limit. Existing upload size/quota settings apply; downloads time out after four minutes. Slow or large files can be uploaded normally.
+Direct image/video links retain their remote media URL. Preview detection reads only a bounded header sample; playback and image display load from the original website through an authenticated redirect. No media copy or format conversion is performed. Upload size/quota settings do not apply to links; stored media usage is zero bytes. Remote image/video caching follows the source website's HTTP cache headers.
 
-Hosted videos save a small player descriptor and, when available, a private WebP poster. The video stays with its provider. Playback uses a sandboxed iframe built from a validated HTTPS player URL; provider HTML/scripts are never executed in the app. Original media bytes and posters use existing authenticated browser caching. Hosted-player caching is controlled by the provider. **Save source link** exports a `.url` shortcut; it does not download the hosted video. The saved link size represents its descriptor, not the hosted video's size.
+Hosted videos save a player URL and optional remote poster URL in the database. The video and poster stay with the provider. Playback uses a sandboxed iframe built from a validated HTTPS player URL; provider HTML/scripts are never executed in the app. Hosted-player caching is controlled by the provider. **Save source link** exports a `.url` shortcut for any external link. Unsupported pages render a bookmark card with an **Open saved link** action.
+
+Apply migration 0013 with `npm run db:migrate` before using database-only links. It allows a null R2 object key and zero stored media bytes for external records, while retaining required storage keys and positive sizes for uploaded files. Existing media imported by older app versions keeps its stored copies; the migration does not delete or convert existing files.
 
 ## Add providers without changing application code
 
-Normal users only need **Add media link → paste a link → Add media**. Direct image URLs, including signed Picsum URLs, do not require provider setup.
+Normal users only need **Add media link → paste a link → Save link**. Direct image URLs, including signed Picsum URLs, do not require provider setup.
 
 For a setup check, open **Settings → Media links**, paste an image/video link, and choose **Check link**. The app identifies the media and offers **Add this image/video** with the same URL prefilled. It reads at most an 8 KiB media sample rather than downloading the whole file during this check. When a new website advertises a usable oEmbed endpoint, its name, endpoint, and URL pattern are detected and saved automatically. Built-in providers and direct media do not create unnecessary custom entries. Checking a link does not add media to the vault.
 
@@ -58,4 +62,6 @@ Custom directory entries take precedence and refresh with the public directory. 
 
 The app can automatically detect public media and standard embeds; it cannot make a provider grant access or supply a player. Login-only/private media, disabled or domain-restricted embeds, DRM, deleted content, bot protection, provider outages, unsupported browser codecs, streaming playlists, and widgets that require arbitrary provider scripts can prevent in-app playback. Some client-rendered webpages publish no usable server-readable metadata. Provider APIs or additional adapters are necessary for exceptions. A successful oEmbed response still does not guarantee playback on every device or domain.
 
-The resolver reports unsupported links rather than saving an unplayable bookmark. If a saved player later stops working, its source link remains available. No fixed provider count or downloader can guarantee all sites indefinitely.
+Preview restrictions do not prevent saving a URL. Unsupported links can be confirmed as bookmarks or saved directly using the link-only option. If a saved player later stops working, its source link remains available. No fixed provider count or resolver can guarantee playback for all sites indefinitely.
+
+Preview warnings report observed failures (such as HTTP 403, unreadable provider data, or missing page metadata). A detection failure does not prove that a website has no embeddable player.

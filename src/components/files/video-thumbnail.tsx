@@ -17,7 +17,12 @@ export function VideoThumbnail({ file }: { file: VaultFile }) {
   const source = thumbnailUrl(file);
   useEffect(() => {
     const element = root.current;
-    if (!element || file.hasThumbnail || file.mimeType === LINKED_VIDEO_MIME)
+    if (
+      !element ||
+      file.hasThumbnail ||
+      file.externalMedia ||
+      file.mimeType === LINKED_VIDEO_MIME
+    )
       return;
     const prepare = () => {
       void import('@/lib/video-thumbnail')

@@ -329,7 +329,8 @@ export function Workspace() {
     setExpiry(next.type === 'share' ? defaultShareExpiry() : '');
     setName(
       (next.type === 'rename' && next.file
-        ? splitFileName(next.file.displayName).baseName
+        ? splitFileName(next.file.displayName, !next.file.externalMedia)
+            .baseName
         : next.file?.displayName) ??
         next.folder?.name ??
         next.collection?.name ??
@@ -522,9 +523,16 @@ export function Workspace() {
         if (!name.trim()) throw new Error('File name cannot be empty.');
         const nameChanged =
           name.trim() !==
-          splitFileName(action.file.displayName).baseName.trim();
+          splitFileName(
+            action.file.displayName,
+            !action.file.externalMedia,
+          ).baseName.trim();
         const fullName = nameChanged
-          ? withFileExtension(action.file.displayName, name)
+          ? withFileExtension(
+              action.file.displayName,
+              name,
+              !action.file.externalMedia,
+            )
           : action.file.displayName;
         if (
           fullName !== action.file.displayName ||
@@ -750,7 +758,7 @@ export function Workspace() {
                 <Menu.Item asChild className="menu-item">
                   <a href={`/api/files/${file.id}/download`}>
                     <Download size={14} />
-                    {file.mimeType === LINKED_VIDEO_MIME
+                    {file.externalMedia || file.mimeType === LINKED_VIDEO_MIME
                       ? 'Save source link'
                       : 'Download'}
                   </a>
@@ -2001,7 +2009,9 @@ export function Workspace() {
                             {fileMenu(f)}
                           </div>
                           <div className="file-subtitle">
-                            {bytes(f.sizeBytes)}
+                            {f.externalMedia
+                              ? 'External link'
+                              : bytes(f.sizeBytes)}
                             <span style={{ margin: '0 6px' }}>·</span>
                             {pathname === '/recent'
                               ? f.lastAccessedAt
@@ -2082,7 +2092,11 @@ export function Workspace() {
                                 )}
                               </div>
                             </td>
-                            <td className="muted">{bytes(f.sizeBytes)}</td>
+                            <td className="muted">
+                              {f.externalMedia
+                                ? 'External link'
+                                : bytes(f.sizeBytes)}
+                            </td>
                             <td className="muted">
                               {pathname === '/recent'
                                 ? f.lastAccessedAt
@@ -2362,8 +2376,10 @@ export function Workspace() {
                         maxLength={
                           240 -
                           (action.type === 'rename' && action.file
-                            ? splitFileName(action.file.displayName).extension
-                                .length
+                            ? splitFileName(
+                                action.file.displayName,
+                                !action.file.externalMedia,
+                              ).extension.length
                             : 0)
                         }
                         value={name}
@@ -2371,12 +2387,20 @@ export function Workspace() {
                       />
                       {action.type === 'rename' &&
                         action.file &&
-                        splitFileName(action.file.displayName).extension && (
+                        splitFileName(
+                          action.file.displayName,
+                          !action.file.externalMedia,
+                        ).extension && (
                           <span
                             className="locked-file-extension"
                             title="File extension cannot be changed"
                           >
-                            {splitFileName(action.file.displayName).extension}
+                            {
+                              splitFileName(
+                                action.file.displayName,
+                                !action.file.externalMedia,
+                              ).extension
+                            }
                           </span>
                         )}
                     </div>

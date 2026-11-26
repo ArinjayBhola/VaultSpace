@@ -59,7 +59,7 @@ export function MediaProviderSettings() {
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState<{
     url: string;
-    kind: 'image' | 'video';
+    kind: 'image' | 'video' | 'bookmark';
     message: string;
   } | null>(null);
   const inFlight = useRef(false);
@@ -76,7 +76,10 @@ export function MediaProviderSettings() {
     const url = sampleUrl.trim();
     try {
       const result = await api<
-        ProviderResponse & { kind: 'image' | 'video'; message: string }
+        ProviderResponse & {
+          kind: 'image' | 'video' | 'bookmark';
+          message: string;
+        }
       >(endpoint + '/detect', { url });
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, { providers: result.providers });
@@ -204,7 +207,12 @@ export function MediaProviderSettings() {
           <AddMediaLink
             key={checked.url}
             initialUrl={checked.url}
-            label={`Add this ${checked.kind}`}
+            initialBookmarkOnly={checked.kind === 'bookmark'}
+            label={
+              checked.kind === 'bookmark'
+                ? 'Save link anyway'
+                : `Add this ${checked.kind}`
+            }
           />
         </div>
       )}

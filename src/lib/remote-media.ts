@@ -2,15 +2,6 @@ import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 import { get as httpGet, type IncomingMessage } from 'node:http';
 import { get as httpsGet } from 'node:https';
-import { mkdtemp, rm, stat, readFile } from 'node:fs/promises';
-import { createWriteStream } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { fileTypeFromBuffer } from 'file-type';
-import { extensionForMime, rasterTypes } from './file-types';
-import sharp from 'sharp';
 
 export class RemoteMediaError extends Error {}
 
@@ -108,7 +99,7 @@ async function openMedia(
         signal,
       },
       (response) => {
-        // A socket can fail while temporary storage is being allocated.
+        // The metadata reader may attach after the response arrives.
         response.on('error', () => {});
         resolve(response);
       },
@@ -164,9 +155,12 @@ export async function openPublicResource(
     break;
   }
   if (!response || response.statusCode !== 200) {
+    const status = response?.statusCode;
     response?.destroy();
     throw new RemoteMediaError(
-      'This media resource could not be reached. It may require sign-in or block external access.',
+      status
+        ? `The source website returned HTTP ${status} to the preview request.`
+        : 'The source website could not be reached for a preview.',
     );
   }
   return { response, url };
@@ -195,121 +189,5 @@ export async function readPublicResource(
     return { body: Buffer.concat(chunks).toString('utf8'), url };
   } finally {
     response.destroy();
-  }
-}
-
-/** Downloads to temporary storage, with limits enforced even without Content-Length. */
-export async function downloadMedia(
-  value: string,
-  maxBytes: number,
-  signal: AbortSignal,
-  resource?: PublicResource,
-) {
-  const { response, url } =
-    resource ?? (await openPublicResource(value, signal));
-  const length = Number(response.headers['content-length']);
-  if (length > maxBytes) {
-    response.destroy();
-    throw new RemoteMediaError('This media exceeds your upload size limit.');
-  }
-  let directory: string;
-  try {
-    directory = await mkdtemp(join(tmpdir(), 'vault-media-'));
-  } catch (error) {
-    response.destroy();
-    throw error;
-  }
-  let path = join(directory, 'media');
-  const cleanup = () =>
-    rm(directory, {
-      recursive: true,
-      force: true,
-      maxRetries: 3,
-      retryDelay: 100,
-    });
-  let size = 0;
-  let sample = Buffer.alloc(0);
-  try {
-    await pipeline(
-      response,
-      new Transform({
-        transform(chunk: Buffer, _encoding, callback) {
-          size += chunk.length;
-          if (size > maxBytes)
-            return callback(
-              new RemoteMediaError(
-                'This media exceeds your upload size limit.',
-              ),
-            );
-          if (sample.length < 8192)
-            sample = Buffer.concat([
-              sample,
-              chunk.subarray(0, 8192 - sample.length),
-            ]);
-          callback(null, chunk);
-        },
-      }),
-      createWriteStream(path),
-      { signal },
-    );
-    const detected = await fileTypeFromBuffer(sample);
-    if (
-      !size ||
-      !detected ||
-      !(
-        detected.mime.startsWith('image/') || detected.mime.startsWith('video/')
-      )
-    ) {
-      throw new RemoteMediaError(
-        'This URL does not contain a supported image or video. Paste a direct media file link, not a webpage.',
-      );
-    }
-    let filename = '';
-    try {
-      filename = decodeURIComponent(url.pathname.split('/').at(-1) ?? '');
-    } catch {
-      /* Use a generated name. */
-    }
-    filename =
-      filename
-        .replace(/[\x00-\x1f/\\]/g, '_')
-        .trim()
-        .slice(0, 200) || 'Linked media';
-    let mime = detected.mime;
-    if (mime.startsWith('image/') && !rasterTypes.includes(mime)) {
-      if (
-        size >
-        Math.min(Number(process.env.MAX_PROCESSING_BYTES || 52428800), 52428800)
-      )
-        throw new RemoteMediaError(
-          'This image is too large to convert for preview. Try a JPEG, PNG, WebP, GIF, or AVIF version.',
-        );
-      const normalized = join(directory, 'image.webp');
-      try {
-        await sharp(await readFile(path), { limitInputPixels: 40000000 })
-          .rotate()
-          .webp({ quality: 90 })
-          .toFile(normalized);
-      } catch {
-        throw new RemoteMediaError(
-          'This image format could not be decoded. Try a PNG, JPEG, WebP, GIF, or AVIF version.',
-        );
-      }
-      path = normalized;
-      size = (await stat(path)).size;
-      if (size > maxBytes)
-        throw new RemoteMediaError(
-          'The converted image exceeds your upload size limit.',
-        );
-      mime = 'image/webp';
-    }
-    const extension = extensionForMime(mime) || detected.ext;
-    if (!filename.toLowerCase().endsWith(`.${extension}`))
-      filename += `.${extension}`;
-    return { path, size, mime, filename, cleanup };
-  } catch (error) {
-    response.destroy();
-    await cleanup();
-    throw error;
   }
 }

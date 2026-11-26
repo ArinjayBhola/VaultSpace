@@ -19,7 +19,7 @@ export function FileMetadataEditor({ file }: { file: VaultFile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const submitting = useRef(false);
-  const parts = splitFileName(file.displayName);
+  const parts = splitFileName(file.displayName, !file.externalMedia);
   const changed =
     name.trim() !== parts.baseName.trim() || description !== file.description;
 
@@ -37,7 +37,7 @@ export function FileMetadataEditor({ file }: { file: VaultFile }) {
     const fullName =
       name.trim() === parts.baseName.trim()
         ? file.displayName
-        : withFileExtension(file.displayName, name);
+        : withFileExtension(file.displayName, name, !file.externalMedia);
     const parsed = fileNameSchema.safeParse(fullName);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Enter a valid file name.');

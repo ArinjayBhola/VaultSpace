@@ -11,10 +11,12 @@ import { api } from '@/lib/client';
 export function AddMediaLink({
   folderId = null,
   initialUrl,
+  initialBookmarkOnly = false,
   label = 'Add media link',
 }: {
   folderId?: string | null;
   initialUrl?: string;
+  initialBookmarkOnly?: boolean;
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -23,9 +25,56 @@ export function AddMediaLink({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [bookmarkOnly, setBookmarkOnly] = useState(false);
+  const [warning, setWarning] = useState('');
   const inFlight = useRef(false);
   const client = useQueryClient();
   const { authorize, prompt } = useFolderAuthorization();
+  async function saveLink(asBookmark = bookmarkOnly) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    setWarning('');
+    try {
+      const result = await authorize(() =>
+        api<
+          | { requiresConfirmation: true; warning: string }
+          | { success: true; kind: string }
+        >('/api/files/import', {
+          url: url.trim(),
+          ...(name.trim() ? { name: name.trim() } : {}),
+          folderId,
+          bookmarkOnly: asBookmark,
+        }),
+      );
+      if ('requiresConfirmation' in result) {
+        setWarning(result.warning);
+        return;
+      }
+      await Promise.all(
+        ['files', 'analytics', 'activity', 'suggestions'].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
+      setOpen(false);
+      setUrl('');
+      setName('');
+      setBookmarkOnly(false);
+      setNotice(
+        result.kind === 'bookmark'
+          ? 'Bookmark saved.'
+          : 'External media link saved.',
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'Could not save this link.',
+      );
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
   return (
     <>
       <button
@@ -34,6 +83,8 @@ export function AddMediaLink({
         onClick={() => {
           setError('');
           setNotice('');
+          setWarning('');
+          setBookmarkOnly(initialBookmarkOnly);
           if (initialUrl) setUrl(initialUrl);
           setOpen(true);
         }}
@@ -50,46 +101,13 @@ export function AddMediaLink({
         onOpenChange={(value) => {
           if (!inFlight.current) setOpen(value);
         }}
-        title="Add image or video from a link"
-        description="Paste an image, video, or media webpage link. Direct files are saved privately; hosted videos play through their provider. Folder and gallery privacy rules apply to both."
+        title="Add a link"
+        description="Save an image, video, or webpage link. Media loads from its original website. Nothing is uploaded to your cloud storage."
       >
         <form
-          onSubmit={async (event) => {
+          onSubmit={(event) => {
             event.preventDefault();
-            if (inFlight.current) return;
-            inFlight.current = true;
-            setBusy(true);
-            setError('');
-            try {
-              const result = await authorize(() =>
-                api<{ kind: 'embed' | 'file' }>('/api/files/import', {
-                  url: url.trim(),
-                  ...(name.trim() ? { name: name.trim() } : {}),
-                  folderId,
-                }),
-              );
-              window.dispatchEvent(new Event('vault-operations'));
-              await Promise.all(
-                ['files', 'analytics', 'activity', 'suggestions'].map((key) =>
-                  client.invalidateQueries({ queryKey: [key] }),
-                ),
-              );
-              setOpen(false);
-              setUrl('');
-              setName('');
-              setNotice(
-                result.kind === 'embed' ? 'Video linked.' : 'Media saved.',
-              );
-            } catch (cause) {
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : 'Could not add this media.',
-              );
-            } finally {
-              inFlight.current = false;
-              setBusy(false);
-            }
+            void saveLink();
           }}
         >
           <label className="form-field">
@@ -101,8 +119,23 @@ export function AddMediaLink({
               placeholder="Paste a YouTube, Vimeo, image, or video link"
               value={url}
               disabled={busy}
-              onChange={(event) => setUrl(event.target.value)}
+              onChange={(event) => {
+                setUrl(event.target.value);
+                setWarning('');
+              }}
             />
+          </label>
+          <label className="provider-enabled">
+            <input
+              type="checkbox"
+              checked={bookmarkOnly}
+              disabled={busy}
+              onChange={(event) => {
+                setBookmarkOnly(event.target.checked);
+                setWarning('');
+              }}
+            />{' '}
+            Just save the link — skip the preview
           </label>
           <label className="form-field">
             Name (optional)
@@ -115,9 +148,18 @@ export function AddMediaLink({
             />
           </label>
           <p className="file-subtitle">
-            Just paste the link. We detect the website automatically—no provider
-            setup is needed for supported links.
+            Detected images and videos appear in Gallery unless stored in a
+            private folder. Bookmarks stay in your files and folders.
           </p>
+          {warning && (
+            <div
+              className="notice"
+              role="status"
+              style={{ borderColor: '#d49b26' }}
+            >
+              {warning}
+            </div>
+          )}
           {error && (
             <p className="notice error" role="alert">
               {error}
@@ -125,7 +167,7 @@ export function AddMediaLink({
           )}
           {busy && (
             <p role="status">
-              Checking the link and saving media. Keep this window open.
+              {bookmarkOnly ? 'Saving link…' : 'Checking and saving your link…'}
             </p>
           )}
           <div className="dialog-actions">
@@ -138,16 +180,24 @@ export function AddMediaLink({
               Cancel
             </button>
             <button
-              type="submit"
+              type={warning ? 'button' : 'submit'}
               className="btn primary"
               disabled={busy || !url.trim()}
+              onClick={
+                warning
+                  ? () => {
+                      setBookmarkOnly(true);
+                      void saveLink(true);
+                    }
+                  : undefined
+              }
             >
               {busy ? (
                 <LoaderCircle size={15} className="vault-spinner" />
               ) : (
                 <Link2 size={15} />
               )}
-              {busy ? 'Adding media…' : 'Add media'}
+              {busy ? 'Saving…' : warning ? 'Save link anyway' : 'Save link'}
             </button>
           </div>
         </form>
