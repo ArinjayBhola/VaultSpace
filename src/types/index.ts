@@ -45,7 +45,11 @@ export type Collection = {
 export type FileResponse = {
   lockedFolder?: { id: string; name: string };
   fileTypes: { value: string; label: string; count: number }[];
-  cleanup: { available: boolean; failed: boolean } | null;
+  cleanup: {
+    available: boolean;
+    failed: boolean;
+    retentionDays: number;
+  } | null;
   collectionCount: number;
   currentCollection: Collection | null;
   folderCount: number;

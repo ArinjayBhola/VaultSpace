@@ -11,6 +11,10 @@ import { VideoThumbnail } from '@/components/files/video-thumbnail';
 import { fileQuery } from '@/lib/file-query';
 import { QUERY_STALE_TIME } from '@/lib/cache-policy';
 import { refreshDiscoveryAfterMove } from '@/lib/discovery-cache';
+import {
+  DEFAULT_TRASH_RETENTION_DAYS,
+  trashDeletionDate,
+} from '@/lib/trash-retention';
 import { thumbnailUrl } from '@/lib/file-content-url';
 
 import { FileTypeFilter } from '@/components/files/type-filter';
@@ -1021,6 +1025,19 @@ export function Workspace() {
               </Tooltip>
             </div>
           )}
+          {trash && (
+            <div className="notice">
+              <span>
+                Items are permanently deleted after{' '}
+                {data?.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS}{' '}
+                days in Trash, including private items. Cleanup runs while the
+                app is open and resumes on your next visit.{' '}
+                <Link href="/settings?section=storage">
+                  Change retention period
+                </Link>
+              </span>
+            </div>
+          )}
           {trash && data?.cleanup?.failed && (
             <div className="notice error" role="alert">
               Storage cleanup failed. Check R2 Object Read &amp; Write
@@ -1278,7 +1295,7 @@ export function Workspace() {
                               {trash
                                 ? f.purgeRequestedAt
                                   ? 'Permanent cleanup queued'
-                                  : date(f.deletedAt)
+                                  : `Auto-deletes ${date(trashDeletionDate(f.deletedAt, data.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS))}`
                                 : f.protected
                                   ? f.locked
                                     ? 'Password protected'
@@ -2030,6 +2047,13 @@ export function Workspace() {
                                   : f.createdAt,
                             )}
                           </div>
+                          {trash && f.deletedAt && (
+                            <div className="file-subtitle">
+                              {f.processingStatus === 'deleting'
+                                ? 'Permanent deletion in progress'
+                                : `Auto-deletes ${date(trashDeletionDate(f.deletedAt, data.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS))}`}
+                            </div>
+                          )}
                         </div>
                       </motion.article>
                     ))}
@@ -2113,6 +2137,13 @@ export function Workspace() {
                                   : pathname === '/recent'
                                     ? (f.lastAccessedAt ?? f.createdAt)
                                     : f.createdAt,
+                              )}
+                              {trash && f.deletedAt && (
+                                <div className="file-subtitle">
+                                  {f.processingStatus === 'deleting'
+                                    ? 'Permanent deletion in progress'
+                                    : `Auto-deletes ${date(trashDeletionDate(f.deletedAt, data.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS))}`}
+                                </div>
                               )}
                             </td>
                             <td>

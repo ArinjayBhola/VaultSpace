@@ -37,7 +37,7 @@ File preparation and cleanup run through authenticated `/api/operations` request
 - PDF.js reader with page thumbnails, zoom/fit/rotation/fullscreen, browser printing, text selection highlights, notes, bookmarks, and saved page/zoom.
 - Database-backed file-name and file-type search, with server-side filtering, sorting and pagination.
 - High-entropy hashed share tokens; optional scrypt passwords; expiration/revocation; five-minute HttpOnly public access grants; live validated-access counters.
-- Trash, restore, tracked, request-driven permanent object cleanup, empty trash, and opt-in retention policies with confirmation.
+- Trash, restore, tracked permanent object cleanup, and empty trash. Trash expires after 30 days by default; Settings → Storage supports 1–3650 days. The current period applies to existing trashed files and folders, including private items; shortening it requires confirmation. Trash shows deletion dates and a settings shortcut. Cleanup runs through authenticated operations while the app is open and resumes on the next visit. Already queued permanent deletion cannot be reversed by lengthening the period. Legacy unset retention values use the 30-day default; no migration is required.
 - Paginated owner-only `/activity` history, three-entry overview activity preview, scrollable sidebar and animated transfer/verification feedback.
 - Database aggregates, upload activity, file-type distribution, largest files, storage warnings, job diagnostics, and persisted settings.
 

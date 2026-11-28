@@ -12,7 +12,14 @@ import 'server-only';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db';
-import { files, folders, collections, processingJobs } from '@/db/schema';
+import {
+  files,
+  folders,
+  collections,
+  processingJobs,
+  settings,
+} from '@/db/schema';
+import { trashRetentionDays } from '@/lib/trash-retention';
 import { searchFilters } from '@/lib/validation';
 import { listFiles, listFolders, listCollections } from './service';
 export async function workspaceData(
@@ -53,6 +60,7 @@ export async function workspaceData(
     cleanup,
     currentCollection,
     types,
+    retention,
   ] = await Promise.all([
     listFiles(ownerId, query),
     listFolders(
@@ -143,6 +151,12 @@ export async function workspaceData(
       )
       .groupBy(files.extension, files.mimeType)
       .orderBy(files.extension),
+    query.view === 'trash'
+      ? db()
+          .select({ days: settings.trashRetentionDays })
+          .from(settings)
+          .where(eq(settings.ownerId, ownerId))
+      : Promise.resolve([]),
   ]);
   return {
     ...data,
@@ -182,7 +196,11 @@ export async function workspaceData(
     currentCollection: currentCollection[0] ?? null,
     cleanup:
       query.view === 'trash'
-        ? { available: true, failed: cleanup.length > 0 }
+        ? {
+            available: true,
+            failed: cleanup.length > 0,
+            retentionDays: trashRetentionDays(retention[0]?.days),
+          }
         : null,
   };
 }

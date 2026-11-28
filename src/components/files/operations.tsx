@@ -100,13 +100,18 @@ export function FileOperations() {
         else schedule(0);
       }
     };
-    window.addEventListener('vault-operations', resume);
+    const requestOperations = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail?.maintenance === true)
+        forceMaintenance.current = true;
+      resume();
+    };
+    window.addEventListener('vault-operations', requestOperations);
     document.addEventListener('visibilitychange', resume);
     schedule(0);
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
-      window.removeEventListener('vault-operations', resume);
+      window.removeEventListener('vault-operations', requestOperations);
       document.removeEventListener('visibilitychange', resume);
     };
   }, [client]);

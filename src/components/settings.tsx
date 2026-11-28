@@ -23,6 +23,11 @@ import { useLocalPreference } from '@/hooks/use-local-preference';
 import { Dialog } from '@/components/ui/dialog';
 import { MediaProviderSettings } from '@/components/media-provider-settings';
 import { Link2 } from 'lucide-react';
+import {
+  DEFAULT_TRASH_RETENTION_DAYS,
+  MAX_TRASH_RETENTION_DAYS,
+  trashRetentionDays,
+} from '@/lib/trash-retention';
 type Preferences = {
   maxUploadBytes: number | null;
   storageQuotaBytes: number | null;
@@ -121,7 +126,7 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
       maxUploadBytes: null,
       storageQuotaBytes: null,
       warningBytes: null,
-      trashRetentionDays: null,
+      trashRetentionDays: DEFAULT_TRASH_RETENTION_DAYS,
     },
   );
   const [message, setMessage] = useState('');
@@ -139,7 +144,7 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
       await task();
       setMessage(success);
       void Promise.all(
-        ['settings', 'analytics', 'upload-policy'].map((key) =>
+        ['settings', 'analytics', 'upload-policy', 'files'].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -162,16 +167,23 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
       maxUploadBytes: prefs.maxUploadBytes,
       storageQuotaBytes: prefs.storageQuotaBytes,
       warningBytes: prefs.warningBytes,
-      trashRetentionDays: prefs.trashRetentionDays,
+      trashRetentionDays: trashRetentionDays(prefs.trashRetentionDays),
     };
     if (
       next.trashRetentionDays !== null &&
-      next.trashRetentionDays !== base.trashRetentionDays
+      next.trashRetentionDays < trashRetentionDays(base.trashRetentionDays)
     ) {
       setRetentionConfirmation(next);
       return;
     }
-    void run(() => api('/api/settings', next), 'Storage policies saved.');
+    void run(() => persistPreferences(next), 'Storage policies saved.');
+  }
+  async function persistPreferences(next: Preferences) {
+    await api('/api/settings', next);
+    setPrefs(next);
+    window.dispatchEvent(
+      new CustomEvent('vault-operations', { detail: { maintenance: true } }),
+    );
   }
   function storageInput(
     field: 'maxUploadBytes' | 'storageQuotaBytes' | 'warningBytes',
@@ -380,12 +392,13 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
           {mb('storageQuotaBytes', 'Optional total storage quota (MB)')}
           {mb('warningBytes', 'Storage warning threshold (MB)')}
           <label className="form-field">
-            Automatic trash retention (days)
+            Auto-delete trash after (days)
             <Input
               type="number"
               min="1"
-              max="3650"
-              placeholder="Manual deletion only (default)"
+              max={MAX_TRASH_RETENTION_DAYS}
+              step="1"
+              placeholder={`${DEFAULT_TRASH_RETENTION_DAYS} days (default)`}
               value={prefs.trashRetentionDays ?? ''}
               onChange={(e) =>
                 setPrefs({
@@ -398,8 +411,10 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
             />
           </label>
           <p>
-            Setting a retention period enables automatic permanent deletion of
-            older trashed files while the app is open.
+            Files and folders are permanently deleted after 30 days in Trash by
+            default. Choose 1–3650 days. Changes also apply to items already in
+            Trash; shortening the period can delete older items immediately.
+            Cleanup runs while the app is open and resumes on your next visit.
           </p>
           <button
             className="btn primary"
@@ -527,8 +542,8 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
         onOpenChange={(open) => {
           if (!open && !busy) setRetentionConfirmation(null);
         }}
-        title="Enable automatic permanent deletion?"
-        description={`Trashed files older than ${retentionConfirmation?.trashRetentionDays ?? 0} days will be permanently removed while the app is open. This cannot be undone.`}
+        title="Shorten the trash retention period?"
+        description={`Files and folders already in Trash for ${retentionConfirmation?.trashRetentionDays ?? 0} days or longer will be permanently removed while the app is open. This cannot be undone. Items already queued for permanent deletion cannot be restored by changing this setting.`}
       >
         {error && (
           <div role="alert" className="notice error">
@@ -549,12 +564,12 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
             onClick={() => {
               if (retentionConfirmation)
                 void run(async () => {
-                  await api('/api/settings', retentionConfirmation);
+                  await persistPreferences(retentionConfirmation);
                   setRetentionConfirmation(null);
                 }, 'Automatic retention policy saved.');
             }}
           >
-            Enable policy
+            Save retention period
           </button>
         </div>
       </Dialog>

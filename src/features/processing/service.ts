@@ -8,7 +8,6 @@ import { vaultWriteLock } from '@/db/lock';
 import {
   files,
   processingJobs,
-  settings,
   uploads,
   activityEvents,
   rateLimit,
@@ -16,6 +15,7 @@ import {
 } from '@/db/schema';
 import * as storage from '@/lib/storage';
 import { pdfThumbnail } from '@/lib/pdf-thumbnail';
+import { queueExpiredTrash } from '@/features/files/trash-retention';
 type Operation = typeof processingJobs.$inferSelect;
 async function executeOperation(job: Operation) {
   await db()
@@ -327,7 +327,10 @@ async function maintenance(ownerId: string, force = false) {
         : sql`${rateLimit.lastRequest}<${Date.now() - 60000}`,
     })
     .returning({ id: rateLimit.id });
-  if (!lease) return;
+  if (!lease) return { changed: false };
+  const retention = await db().transaction((tx) =>
+    queueExpiredTrash(tx, ownerId),
+  );
   const stale = await db()
     .select()
     .from(uploads)
@@ -400,47 +403,7 @@ async function maintenance(ownerId: string, force = false) {
     if (!result.rows.length) break;
   }
 
-  const [preferences] = await db()
-    .select()
-    .from(settings)
-    .where(eq(settings.ownerId, ownerId));
-  if (preferences?.trashRetentionDays) {
-    await db().transaction(async (tx) => {
-      await tx.execute(vaultWriteLock);
-      const old = await tx
-        .select({ id: files.id, version: files.processingVersion })
-        .from(files)
-        .where(
-          and(
-            eq(files.ownerId, ownerId),
-            sql`${files.deletedAt}<now()-make_interval(days=>${preferences.trashRetentionDays})`,
-            sql`${files.processingStatus}!='deleting'`,
-          ),
-        )
-        .limit(10);
-      if (old.length) {
-        await tx.insert(processingJobs).values(
-          old.map((file) => ({
-            fileId: file.id,
-            jobType: 'delete',
-            generation: file.version + 1,
-          })),
-        );
-        await tx
-          .update(files)
-          .set({
-            processingStatus: 'deleting',
-            processingVersion: sql`${files.processingVersion}+1`,
-          })
-          .where(
-            inArray(
-              files.id,
-              old.map((file) => file.id),
-            ),
-          );
-      }
-    });
-  }
+  return retention;
 }
 export async function advanceOperations(
   ownerId: string,
@@ -524,8 +487,9 @@ export async function advanceOperations(
     }
   }
   let maintenanceError: string | null = null;
+  let maintenanceChanged = false;
   try {
-    await maintenance(ownerId, forceMaintenance);
+    maintenanceChanged = (await maintenance(ownerId, forceMaintenance)).changed;
   } catch (error) {
     maintenanceError =
       'Storage maintenance needs attention. Check R2 access and try again.';
@@ -563,7 +527,7 @@ export async function advanceOperations(
     .orderBy(desc(processingJobs.updatedAt))
     .limit(1);
   return {
-    changed: Boolean(operation),
+    changed: Boolean(operation) || maintenanceChanged,
     remaining: remaining.count,
     error: operationError || maintenanceError || failed?.error || null,
     retry:
