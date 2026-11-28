@@ -27,29 +27,42 @@ export function AddMediaLink({
   const [notice, setNotice] = useState('');
   const [bookmarkOnly, setBookmarkOnly] = useState(false);
   const [warning, setWarning] = useState('');
+  const [directMediaKind, setDirectMediaKind] = useState<
+    'image' | 'video' | null
+  >(null);
   const inFlight = useRef(false);
   const client = useQueryClient();
   const { authorize, prompt } = useFolderAuthorization();
-  async function saveLink(asBookmark = bookmarkOnly) {
+  async function saveLink(
+    asBookmark = bookmarkOnly,
+    allowUnverifiedDirectMedia = false,
+  ) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError('');
     setWarning('');
+    setDirectMediaKind(null);
     try {
       const result = await authorize(() =>
         api<
-          | { requiresConfirmation: true; warning: string }
+          | {
+              requiresConfirmation: true;
+              warning: string;
+              directMediaKind?: 'image' | 'video';
+            }
           | { success: true; kind: string }
         >('/api/files/import', {
           url: url.trim(),
           ...(name.trim() ? { name: name.trim() } : {}),
           folderId,
           bookmarkOnly: asBookmark,
+          allowUnverifiedDirectMedia,
         }),
       );
       if ('requiresConfirmation' in result) {
         setWarning(result.warning);
+        setDirectMediaKind(result.directMediaKind ?? null);
         return;
       }
       await Promise.all(
@@ -84,6 +97,7 @@ export function AddMediaLink({
           setError('');
           setNotice('');
           setWarning('');
+          setDirectMediaKind(null);
           setBookmarkOnly(initialBookmarkOnly);
           if (initialUrl) setUrl(initialUrl);
           setOpen(true);
@@ -122,6 +136,7 @@ export function AddMediaLink({
               onChange={(event) => {
                 setUrl(event.target.value);
                 setWarning('');
+                setDirectMediaKind(null);
               }}
             />
           </label>
@@ -133,6 +148,7 @@ export function AddMediaLink({
               onChange={(event) => {
                 setBookmarkOnly(event.target.checked);
                 setWarning('');
+                setDirectMediaKind(null);
               }}
             />{' '}
             Just save the link — skip the preview
@@ -170,7 +186,17 @@ export function AddMediaLink({
               {bookmarkOnly ? 'Saving link…' : 'Checking and saving your link…'}
             </p>
           )}
-          <div className="dialog-actions">
+          <div className="dialog-actions" style={{ flexWrap: 'wrap' }}>
+            {warning && directMediaKind && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => void saveLink(true)}
+              >
+                Save as bookmark
+              </button>
+            )}
             <button
               type="button"
               className="btn"
@@ -186,8 +212,8 @@ export function AddMediaLink({
               onClick={
                 warning
                   ? () => {
-                      setBookmarkOnly(true);
-                      void saveLink(true);
+                      if (directMediaKind) void saveLink(false, true);
+                      else void saveLink(true);
                     }
                   : undefined
               }
@@ -197,7 +223,13 @@ export function AddMediaLink({
               ) : (
                 <Link2 size={15} />
               )}
-              {busy ? 'Saving…' : warning ? 'Save link anyway' : 'Save link'}
+              {busy
+                ? 'Saving…'
+                : warning
+                  ? directMediaKind
+                    ? `Save as ${directMediaKind} anyway`
+                    : 'Save link anyway'
+                  : 'Save link'}
             </button>
           </div>
         </form>

@@ -30,6 +30,7 @@ import {
 } from '@/db/schema';
 import { ApiError } from '@/lib/auth';
 import { galleryMediaSQL, galleryVisibilitySQL } from './gallery-query';
+import { fileDiscoverySQL, folderDiscoverySQL } from './discovery-query';
 import { searchFilters, wouldCycle } from '@/lib/validation';
 import { z } from 'zod';
 export async function ownedFile(
@@ -91,6 +92,7 @@ export async function listFiles(
   if (input.folder) await assertFolderAccess(ownerId, input.folder);
   const conditions: SQL[] = [
     fileAccessSQL(access.sessionId),
+    fileDiscoverySQL(input.view === 'gallery' ? undefined : input.folder),
     eq(files.ownerId, ownerId),
     eq(files.uploadStatus, 'complete'),
     input.view === 'trash'
@@ -371,6 +373,7 @@ export async function listFolders(
       and(
         eq(folders.ownerId, ownerId),
         folderParentAccessSQL(access.sessionId),
+        folderDiscoverySQL(parentId),
         trash ? isNotNull(folders.deletedAt) : isNull(folders.deletedAt),
         trash
           ? undefined
@@ -389,13 +392,12 @@ export async function listCollections(
   page = 1,
   query = '',
 ) {
-  const access = await folderScope(ownerId);
   return db()
     .select({
       id: collections.id,
       name: collections.name,
       description: collections.description,
-      count: sql<number>`(select count(*)::int from collection_files cf join files f on f.id=cf.file_id where cf.collection_id=${sql.identifier('collections')}.${sql.identifier('id')} and f.deleted_at is null and f.upload_status='complete' and ${fileAccessSQL(access.sessionId, 'f')})`,
+      count: sql<number>`(select count(*)::int from collection_files cf join files f on f.id=cf.file_id where cf.collection_id=${sql.identifier('collections')}.${sql.identifier('id')} and f.deleted_at is null and f.upload_status='complete' and ${fileDiscoverySQL(null, 'f')})`,
     })
     .from(collections)
     .where(

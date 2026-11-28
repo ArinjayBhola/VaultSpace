@@ -4,6 +4,11 @@ import { get as httpGet, type IncomingMessage } from 'node:http';
 import { get as httpsGet } from 'node:https';
 
 export class RemoteMediaError extends Error {}
+export class RemoteMediaHttpError extends RemoteMediaError {
+  constructor(public readonly status: number) {
+    super(`The source website returned HTTP ${status} to the preview request.`);
+  }
+}
 
 const blocked = new BlockList();
 for (const [address, prefix] of [
@@ -157,10 +162,9 @@ export async function openPublicResource(
   if (!response || response.statusCode !== 200) {
     const status = response?.statusCode;
     response?.destroy();
+    if (status) throw new RemoteMediaHttpError(status);
     throw new RemoteMediaError(
-      status
-        ? `The source website returned HTTP ${status} to the preview request.`
-        : 'The source website could not be reached for a preview.',
+      'The source website could not be reached for a preview.',
     );
   }
   return { response, url };

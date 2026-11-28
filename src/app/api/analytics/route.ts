@@ -1,4 +1,7 @@
-import { folderScope, fileAccessSQL } from '@/lib/folder-access';
+import {
+  fileDiscoverySQL,
+  activityDiscoverySQL,
+} from '@/features/files/discovery-query';
 import { eq, and, sql, desc } from 'drizzle-orm';
 import { db } from '@/db';
 import { files, activityEvents, settings } from '@/db/schema';
@@ -8,7 +11,6 @@ import { z } from 'zod';
 export async function GET(request: Request) {
   return respond(async () => {
     const user = await owner();
-    const scope = await folderScope(user.id);
     const timeZone = z
       .string()
       .min(1)
@@ -39,7 +41,11 @@ export async function GET(request: Request) {
           })
           .from(files)
           .where(
-            and(eq(files.ownerId, user.id), eq(files.uploadStatus, 'complete')),
+            and(
+              eq(files.ownerId, user.id),
+              eq(files.uploadStatus, 'complete'),
+              fileDiscoverySQL(),
+            ),
           ),
         db()
           .select({
@@ -49,11 +55,11 @@ export async function GET(request: Request) {
           })
           .from(files)
           .where(
-            sql`${files.ownerId}=${user.id} and ${files.deletedAt} is null and ${files.uploadStatus}='complete'`,
+            sql`${files.ownerId}=${user.id} and ${files.deletedAt} is null and ${files.uploadStatus}='complete' and ${fileDiscoverySQL()}`,
           )
           .groupBy(files.mimeType),
         db().execute<{ day: string; count: number; bytes: number }>(
-          sql`select d::date::text as day,count(f.id)::int as count,coalesce(sum(f.size_bytes),0)::float8 as bytes from generate_series(((now() at time zone ${timeZone})::date-29)::timestamp,((now() at time zone ${timeZone})::date)::timestamp,interval '1 day') d left join files f on (f.created_at at time zone ${timeZone})::date=d::date and f.owner_id=${user.id} and f.upload_status='complete' group by d order by d`,
+          sql`select d::date::text as day,count(f.id)::int as count,coalesce(sum(f.size_bytes),0)::float8 as bytes from generate_series(((now() at time zone ${timeZone})::date-29)::timestamp,((now() at time zone ${timeZone})::date)::timestamp,interval '1 day') d left join files f on (f.created_at at time zone ${timeZone})::date=d::date and f.owner_id=${user.id} and f.upload_status='complete' and ${fileDiscoverySQL(null, 'f')} group by d order by d`,
         ),
         db()
           .select({
@@ -64,7 +70,7 @@ export async function GET(request: Request) {
           })
           .from(files)
           .where(
-            sql`${files.ownerId}=${user.id} and ${files.deletedAt} is null and ${files.uploadStatus}='complete' and ${fileAccessSQL(scope.sessionId)}`,
+            sql`${files.ownerId}=${user.id} and ${files.deletedAt} is null and ${files.uploadStatus}='complete' and ${fileDiscoverySQL()}`,
           )
           .orderBy(desc(files.sizeBytes))
           .limit(5),
@@ -75,18 +81,26 @@ export async function GET(request: Request) {
             createdAt: activityEvents.createdAt,
           })
           .from(activityEvents)
-          .where(eq(activityEvents.ownerId, user.id))
+          .where(
+            and(
+              eq(activityEvents.ownerId, user.id),
+              activityDiscoverySQL(user.id),
+            ),
+          )
           .orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))
           .limit(8),
-        db().select().from(settings).where(eq(settings.ownerId, user.id)),
+        db()
+          .select({
+            warningBytes: settings.warningBytes,
+            usedBytes: sql<number>`(select coalesce(sum(size_bytes + thumbnail_bytes),0)::float8 from files where owner_id=${user.id} and upload_status='complete')`,
+          })
+          .from(settings)
+          .where(eq(settings.ownerId, user.id)),
       ]);
     return {
       timeZone,
       warningReached: preferences?.warningBytes
-        ? totals[0].activeBytes +
-            totals[0].trashedBytes +
-            totals[0].derivedBytes >=
-          preferences.warningBytes
+        ? preferences.usedBytes >= preferences.warningBytes
         : false,
       ...totals[0],
       distribution,
@@ -95,7 +109,7 @@ export async function GET(request: Request) {
       activity,
       updatedAt: new Date().toISOString(),
       storageLabel:
-        'Logical file storage. Excludes incomplete transfers and R2 billing overhead.',
+        'Visible files outside private folders. Storage limits and warnings still count all stored files.',
     };
   });
 }

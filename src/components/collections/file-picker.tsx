@@ -228,7 +228,7 @@ function ExistingFilePicker({
           <div className="empty">
             <p>
               {folderId
-                ? 'No matching files outside this folder. Unlock protected folders to select their files.'
+                ? 'No matching files outside this folder. Files in private folders are available only inside those folders.'
                 : 'No matching files. Upload files into My files first.'}
             </p>
           </div>

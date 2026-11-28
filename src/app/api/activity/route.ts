@@ -1,4 +1,4 @@
-import { folderScope, fileAccessSQL } from '@/lib/folder-access';
+import { activityDiscoverySQL } from '@/features/files/discovery-query';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db';
@@ -9,8 +9,7 @@ import { respond, originGuard, readJSON } from '@/lib/api';
 export async function GET(request: Request) {
   return respond(async () => {
     const user = await owner();
-    const scope = await folderScope(user.id);
-    const accessible = sql`(${activityEvents.fileId} is null or exists(select 1 from files where files.id=${activityEvents.fileId} and ${fileAccessSQL(scope.sessionId)}))`;
+    const accessible = activityDiscoverySQL(user.id);
     const page = z.coerce
       .number()
       .int()

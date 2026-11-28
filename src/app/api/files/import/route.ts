@@ -32,6 +32,7 @@ const inputSchema = z.object({
   name: name.optional(),
   folderId: id.nullable().default(null),
   bookmarkOnly: z.boolean().default(false),
+  allowUnverifiedDirectMedia: z.boolean().default(false),
 });
 
 export async function POST(request: Request) {
@@ -49,9 +50,10 @@ export async function POST(request: Request) {
       input.bookmarkOnly
         ? []
         : providerDefinitions(await listMediaProviders(user.id, true)),
+      input.allowUnverifiedDirectMedia,
     );
     if ('warning' in prepared)
-      return { requiresConfirmation: true, warning: prepared.warning };
+      return { requiresConfirmation: true, ...prepared };
     const linked = prepared.linked;
     const fileId = randomUUID();
     await db().transaction(async (tx) => {

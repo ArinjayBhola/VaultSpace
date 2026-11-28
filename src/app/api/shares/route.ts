@@ -1,4 +1,4 @@
-import { folderScope, fileAccessSQL } from '@/lib/folder-access';
+import { fileDiscoverySQL } from '@/features/files/discovery-query';
 import { ownedFile } from '@/features/files/service';
 import { vaultWriteLock } from '@/db/lock';
 import { randomUUID } from 'node:crypto';
@@ -18,7 +18,6 @@ import {
 export async function GET(request: Request) {
   return respond(async () => {
     const user = await owner();
-    const scope = await folderScope(user.id);
     const query = z
       .object({
         page: z.coerce.number().int().min(1).max(100000).default(1),
@@ -30,7 +29,7 @@ export async function GET(request: Request) {
     const endedAt = sql`least(${shareLinks.revokedAt},${shareLinks.expiresAt},${files.deletedAt})`;
     const where = and(
       eq(files.ownerId, user.id),
-      fileAccessSQL(scope.sessionId),
+      fileDiscoverySQL(),
       sql`((${active}) or ${endedAt}>now()-interval '24 hours')`,
       query.fileId ? eq(shareLinks.fileId, query.fileId) : undefined,
       query.status === 'active'

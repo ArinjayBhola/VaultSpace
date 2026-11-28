@@ -10,6 +10,7 @@ import { typeLabel, extensionOf, isGalleryVideo } from '@/lib/file-types';
 import { VideoThumbnail } from '@/components/files/video-thumbnail';
 import { fileQuery } from '@/lib/file-query';
 import { QUERY_STALE_TIME } from '@/lib/cache-policy';
+import { refreshDiscoveryAfterMove } from '@/lib/discovery-cache';
 import { thumbnailUrl } from '@/lib/file-content-url';
 
 import { FileTypeFilter } from '@/components/files/type-filter';
@@ -407,15 +408,14 @@ export function Workspace() {
       setNotice(result.followUp.message);
       window.dispatchEvent(new Event('vault-operations'));
     }
-    // A move can change gallery visibility for a file or an entire folder tree.
-    // Discard old pages so navigating back cannot briefly show private media.
-    if (
+    // File and folder moves can change privacy across every discovery view.
+    const moving =
       typeof body === 'object' &&
       body !== null &&
       'action' in body &&
-      body.action === 'move'
-    ) {
-      queryClient.removeQueries({ queryKey: ['files', 'gallery'] });
+      body.action === 'move';
+    if (moving) {
+      await refreshDiscoveryAfterMove(queryClient);
     }
     const starOnly =
       typeof body === 'object' &&
@@ -424,8 +424,12 @@ export function Workspace() {
       body.operation === 'bulk' &&
       'action' in body &&
       (body.action === 'star' || body.action === 'unstar');
-    void refreshFileData(
-      starOnly ? ['files', 'file-details', 'activity'] : undefined,
+    await refreshFileData(
+      moving
+        ? ['file-details']
+        : starOnly
+          ? ['files', 'file-details', 'activity']
+          : undefined,
     );
     setSelected([]);
   }

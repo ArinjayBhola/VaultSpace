@@ -1,12 +1,21 @@
 import { resolveMediaLink } from './media-link-resolver';
 import { inspectMediaFile } from './media-link-check';
-import { rasterTypes, extensionForMime, extensionOf } from './file-types';
+import {
+  rasterTypes,
+  extensionForMime,
+  extensionOf,
+  uploadMime,
+} from './file-types';
 import {
   BOOKMARK_MIME,
   LINKED_VIDEO_MIME,
   type ExternalMedia,
 } from './linked-media';
-import { validatePublicMediaUrl, RemoteMediaError } from './remote-media';
+import {
+  validatePublicMediaUrl,
+  RemoteMediaError,
+  RemoteMediaHttpError,
+} from './remote-media';
 import type { OEmbedProvider } from './media-provider';
 
 export function bookmarkLink(url: URL) {
@@ -17,19 +26,73 @@ export function bookmarkLink(url: URL) {
     title: url.hostname,
   };
 }
+
+// A filename is a hint, not proof of media. Only use it with explicit consent.
+export async function unverifiedDirectLink(
+  url: URL,
+  signal: AbortSignal,
+  appOrigin: string,
+) {
+  const mimeType = uploadMime(url.pathname, '');
+  const kind = rasterTypes.includes(mimeType)
+    ? 'image'
+    : ['video/mp4', 'video/webm'].includes(mimeType)
+      ? 'video'
+      : null;
+  if (!kind) return null;
+  const validated = await validatePublicMediaUrl(url.href, signal);
+  if (validated.origin === appOrigin) return null;
+  let filename = validated.pathname.split('/').at(-1) || `Linked ${kind}`;
+  try {
+    filename = decodeURIComponent(filename);
+  } catch {
+    // Preserve malformed percent escapes as literal filename text.
+  }
+  filename = filename.replace(/[\x00-\x1f/\\]/g, '_').slice(0, 200);
+  return {
+    externalMedia: { kind, url: validated.href, mimeType } as ExternalMedia,
+    mimeType,
+    filename,
+    title: filename,
+  };
+}
 export async function prepareExternalLink(
   url: URL,
   bookmarkOnly: boolean,
   signal: AbortSignal,
   appOrigin: string,
   providers: OEmbedProvider[],
-): Promise<{ linked: ReturnType<typeof bookmarkLink> } | { warning: string }> {
+  allowUnverifiedDirectMedia = false,
+): Promise<
+  | { linked: ReturnType<typeof bookmarkLink> }
+  | { warning: string; directMediaKind?: 'image' | 'video' }
+> {
   if (bookmarkOnly) return { linked: bookmarkLink(url) };
+  if (allowUnverifiedDirectMedia) {
+    const linked = await unverifiedDirectLink(url, signal, appOrigin);
+    if (!linked)
+      throw new RemoteMediaError('Use a direct image or MP4/WebM video URL.');
+    return { linked };
+  }
   try {
     return {
       linked: await resolveExternalLink(url, signal, appOrigin, providers),
     };
   } catch (error) {
+    if (error instanceof RemoteMediaHttpError && error.status === 403) {
+      try {
+        const direct = await unverifiedDirectLink(url, signal, appOrigin);
+        if (direct) {
+          const kind = direct.externalMedia.kind as 'image' | 'video';
+          return {
+            directMediaKind: kind,
+            warning: `The source website refused our server's preview check (HTTP 403). This looks like a direct ${kind} link. You can save it as ${kind === 'image' ? 'an image' : 'a video'} and let your browser load it from the original website. Display is not verified and may still be blocked by the source. Nothing is copied to cloud storage.`,
+          };
+        }
+      } catch {
+        // An invalid/private target must never gain an unverified media option.
+      }
+    }
     const reason = signal.aborted
       ? 'The preview check timed out or was cancelled.'
       : error instanceof RemoteMediaError

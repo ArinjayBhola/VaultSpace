@@ -7,6 +7,7 @@ import {
 } from '@/lib/folder-access';
 import { typeLabel } from '@/lib/file-types';
 import { galleryMediaSQL, galleryVisibilitySQL } from './gallery-query';
+import { fileDiscoverySQL, folderDiscoverySQL } from './discovery-query';
 import 'server-only';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -73,6 +74,7 @@ export async function workspaceData(
         and(
           eq(folders.ownerId, ownerId),
           folderParentAccessSQL(access.sessionId),
+          folderDiscoverySQL(query.folder),
           query.view === 'trash'
             ? sql`${folders.deletedAt} is not null`
             : isNull(folders.deletedAt),
@@ -108,6 +110,7 @@ export async function workspaceData(
           .where(
             and(
               eq(files.ownerId, ownerId),
+              fileDiscoverySQL(query.folder),
               eq(processingJobs.jobType, 'delete'),
               eq(processingJobs.status, 'failed'),
               eq(processingJobs.generation, files.processingVersion),
@@ -130,6 +133,7 @@ export async function workspaceData(
           eq(files.ownerId, ownerId),
           eq(files.uploadStatus, 'complete'),
           fileAccessSQL(access.sessionId),
+          fileDiscoverySQL(query.view === 'gallery' ? undefined : query.folder),
           query.view === 'gallery' ? galleryMediaSQL() : undefined,
           query.view === 'gallery' ? galleryVisibilitySQL() : undefined,
           query.view === 'trash'

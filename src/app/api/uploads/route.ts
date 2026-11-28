@@ -23,6 +23,7 @@ import { id, name, validFile, canTransition } from '@/lib/validation';
 import { checkFolder } from '@/features/files/service';
 import * as storage from '@/lib/storage';
 import { LINKED_VIDEO_MIME, BOOKMARK_MIME } from '@/lib/linked-media';
+import { fileDiscoverySQL } from '@/features/files/discovery-query';
 const PART_SIZE = 16 * 1024 * 1024;
 export const maxDuration = 300;
 export async function GET(request: Request) {
@@ -135,6 +136,7 @@ export async function POST(request: Request) {
               eq(files.uploadStatus, 'complete'),
               isNull(files.deletedAt),
               fileAccessSQL(scope.sessionId),
+              fileDiscoverySQL(input.folderId),
             ),
           )
           .limit(1);
