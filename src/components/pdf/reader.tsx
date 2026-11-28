@@ -29,6 +29,7 @@ import {
 import { api } from '@/lib/client';
 import { viewportRectangle } from '@/lib/pdf-geometry';
 import { FileSharing } from '@/components/sharing/file-sharing';
+import { FileManagementActions } from '@/components/files/management-actions';
 import { Dialog } from '@/components/ui/dialog';
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -52,6 +53,7 @@ type PDFData = {
   file: {
     id: string;
     name: string;
+    folderId: string | null;
     pageCount: number | null;
     processingStatus: string;
     folderProtected: boolean;
@@ -270,10 +272,15 @@ export default function Reader({ id }: { id: string }) {
             stays unchanged
           </p>
         </div>
-        <a className="btn" href={`/api/files/${id}/content?download=1`}>
-          <Download size={15} />
-          Download
-        </a>
+        <div className="file-page-actions">
+          <FileManagementActions
+            file={{ ...data.file, displayName: data.file.name }}
+          />
+          <a className="btn" href={`/api/files/${id}/content?download=1`}>
+            <Download size={15} />
+            Download
+          </a>
+        </div>
       </div>
       {errorMessage && (
         <div className="notice error" role="alert">

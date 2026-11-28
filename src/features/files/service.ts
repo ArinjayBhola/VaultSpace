@@ -208,6 +208,7 @@ export async function mutateFiles(
   action:
     'star' | 'unstar' | 'trash' | 'restore' | 'move' | 'delete' | 'reprocess',
   folderId?: string | null,
+  unfiledOnly = false,
 ) {
   const access = await folderScope(ownerId);
   const sources = await db()
@@ -235,6 +236,17 @@ export async function mutateFiles(
         404,
         'NOT_FOUND',
         'Some files are no longer available.',
+      );
+    // Recheck under the move lock: another tab may have filed a picker selection.
+    if (
+      action === 'move' &&
+      unfiledOnly &&
+      rows.some((file) => file.folderId !== null)
+    )
+      throw new ApiError(
+        409,
+        'FILE_ALREADY_FILED',
+        'A selected file is already in a folder. Remove it from that folder first, then select it again.',
       );
     for (const file of rows) {
       if (file.processingStatus === 'deleting' && action !== 'delete')

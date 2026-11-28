@@ -9,7 +9,7 @@ import { thumbnailUrl } from '@/lib/file-content-url';
 import { rasterTypes, isGalleryVideo } from '@/lib/file-types';
 import { QUERY_STALE_TIME } from '@/lib/cache-policy';
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Search,
   ChevronLeft,
@@ -18,7 +18,7 @@ import {
   ImageIcon,
   Eye,
 } from 'lucide-react';
-import { api, bytes } from '@/lib/client';
+import { api, bytes, ApiClientError } from '@/lib/client';
 import type { FileResponse, VaultFile } from '@/types';
 
 const MediaLightbox = dynamic(() =>
@@ -76,6 +76,7 @@ function ExistingFilePicker({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<VaultFile | null>(null);
+  const client = useQueryClient();
   const previewVideo = preview
     ? isGalleryVideo(preview.originalFilename, preview.mimeType)
     : false;
@@ -84,11 +85,19 @@ function ExistingFilePicker({
     isPending,
     error: loadError,
   } = useQuery({
-    queryKey: ['files', 'existing-picker', folderId ?? null, page, search],
+    queryKey: [
+      'files',
+      'existing-picker',
+      folderId ? 'unfiled' : 'all',
+      folderId ?? null,
+      page,
+      search,
+    ],
     staleTime: QUERY_STALE_TIME,
+    refetchOnMount: folderId ? 'always' : true,
     queryFn: ({ signal }) =>
       api<FileResponse>(
-        `/api/files?view=all&limit=12&page=${page}&q=${encodeURIComponent(search)}${folderId ? `&excludeFolder=${folderId}` : ''}`,
+        `/api/files?view=${folderId ? 'root' : 'all'}&limit=12&page=${page}&q=${encodeURIComponent(search)}`,
         undefined,
         'GET',
         signal,
@@ -102,20 +111,43 @@ function ExistingFilePicker({
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add files.');
+      if (
+        folderId &&
+        e instanceof ApiClientError &&
+        e.code === 'FILE_ALREADY_FILED'
+      ) {
+        setIds([]);
+        await client.invalidateQueries({
+          queryKey: ['files', 'existing-picker'],
+        });
+      }
     } finally {
       setBusy(false);
     }
   }
   return (
-    <>
-      {folderId && (
-        <p className="muted">
-          Select existing files to move into this folder. Files will leave their
-          current folder.
-        </p>
-      )}
+    <div className="existing-file-picker">
+      <div className="existing-file-picker-actions">
+        <span className="muted" role="status">
+          {ids.length} selected
+        </span>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!ids.length || busy}
+          onClick={() => void save()}
+        >
+          {busy
+            ? folderId
+              ? 'Moving…'
+              : 'Adding…'
+            : folderId
+              ? 'Move selected'
+              : 'Add selected'}
+        </button>
+      </div>
       <form
-        style={{ display: 'flex', gap: 8, margin: '18px 0' }}
+        style={{ display: 'flex', gap: 8, margin: '12px 0' }}
         onSubmit={(e) => {
           e.preventDefault();
           setSearch(q);
@@ -145,7 +177,7 @@ function ExistingFilePicker({
           {error}
         </p>
       )}
-      <div className="card" style={{ maxHeight: 300, overflow: 'auto' }}>
+      <div className="card">
         {isPending ? (
           <p className="muted" style={{ padding: 15 }}>
             Loading your files…
@@ -228,14 +260,16 @@ function ExistingFilePicker({
           <div className="empty">
             <p>
               {folderId
-                ? 'No matching files outside this folder. Files in private folders are available only inside those folders.'
+                ? 'No matching files without a folder.'
                 : 'No matching files. Upload files into My files first.'}
             </p>
           </div>
         )}
       </div>
       <div className="pagination">
-        <span>{ids.length} selected across pages</span>
+        <span>
+          Page {page} of {Math.max(1, Math.ceil((data?.count ?? 0) / 12))}
+        </span>
         <div>
           <Tooltip label="Previous files">
             <button
@@ -260,19 +294,6 @@ function ExistingFilePicker({
             </button>
           </Tooltip>
         </div>
-      </div>
-      <div className="dialog-actions">
-        <button
-          className="btn primary"
-          disabled={!ids.length || busy}
-          onClick={() => void save()}
-        >
-          {busy
-            ? folderId
-              ? 'Moving…'
-              : 'Adding…'
-            : `${folderId ? 'Move' : 'Add'} ${ids.length || ''} files`}
-        </button>
       </div>
       {preview &&
         (rasterTypes.includes(preview.mimeType) || previewVideo ? (
@@ -302,7 +323,7 @@ function ExistingFilePicker({
             />
           </Dialog>
         ))}
-    </>
+    </div>
   );
 }
 

@@ -20,6 +20,7 @@ import { api, bytes } from '@/lib/client';
 import type { VaultFile } from '@/types';
 import { FileSharing } from '@/components/sharing/file-sharing';
 import { FileMetadataEditor } from './metadata-editor';
+import { FileManagementActions } from './management-actions';
 import { SourceLink } from './source-link';
 import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 const ContentPreview = dynamic(
@@ -75,10 +76,12 @@ export function FileWorkspace({ id }: { id: string }) {
         <div className="file-page-actions">
           <SourceLink url={file.sourceUrl} />
           <FileMetadataEditor key={file.id} file={file} />
-          <a className="btn primary" href={'/api/files/' + id + '/download'}>
-            <Download size={16} />
-            {linked ? 'Save source link' : 'Download'}
-          </a>
+          <FileManagementActions key={file.id} file={file} />
+          {!linked && (
+            <a className="btn primary" href={'/api/files/' + id + '/download'}>
+              <Download size={16} /> Download
+            </a>
+          )}
         </div>
       </div>
       <div className="file-workspace-layout">
@@ -172,10 +175,14 @@ export function FileWorkspace({ id }: { id: string }) {
             >
               Close preview
             </button>
-            <a className="btn primary" href={'/api/files/' + id + '/download'}>
-              <Download size={16} />
-              {linked ? 'Save source link' : 'Download original'}
-            </a>
+            {!linked && (
+              <a
+                className="btn primary"
+                href={'/api/files/' + id + '/download'}
+              >
+                <Download size={16} /> Download original
+              </a>
+            )}
           </div>
         </Dialog>
       )}

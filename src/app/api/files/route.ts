@@ -51,6 +51,7 @@ const mutation = z.discriminatedUnion('operation', [
       'reprocess',
     ]),
     folderId: id.nullable().optional(),
+    unfiledOnly: z.boolean().default(false),
   }),
   z.object({
     operation: z.literal('rename'),
@@ -127,6 +128,7 @@ export async function POST(request: Request) {
         [...new Set(input.ids)],
         input.action,
         input.folderId,
+        input.unfiledOnly,
       );
       if (['delete', 'reprocess', 'restore'].includes(input.action))
         return {

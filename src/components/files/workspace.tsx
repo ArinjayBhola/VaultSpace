@@ -46,6 +46,7 @@ import {
   Download,
   Pencil,
   FolderInput,
+  FolderOutput,
   Link2,
   Trash2,
   Info,
@@ -437,6 +438,27 @@ export function Workspace() {
     );
     setSelected([]);
   }
+  async function removeFromFolder(ids: string[]) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await mutate({ operation: 'bulk', action: 'move', ids, folderId: null });
+      setNotice(
+        ids.length === 1
+          ? 'File removed from its folder and returned to My files.'
+          : 'Files removed from their folder and returned to My files.',
+      );
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Could not remove files from the folder.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function bulk(action: string, ids = selected) {
     setError('');
     const optimistic = action === 'star' || action === 'unstar';
@@ -716,6 +738,16 @@ export function Workspace() {
                   <FolderInput size={14} />
                   Move to folder
                 </Menu.Item>
+                {file.folderId && (
+                  <Menu.Item
+                    className="menu-item"
+                    disabled={busy || file.processingStatus === 'deleting'}
+                    onSelect={() => void removeFromFolder([file.id])}
+                  >
+                    <FolderOutput size={14} />
+                    Remove from folder
+                  </Menu.Item>
+                )}
                 <Menu.Item
                   className="menu-item"
                   onSelect={() => openAction({ type: 'collection', file })}
@@ -835,7 +867,7 @@ export function Workspace() {
     'folder-trash': 'Move folder to trash?',
     'folder-delete': 'Permanently delete folder?',
     'collection-add': 'Add existing files',
-    'folder-add': 'Move existing files into this folder',
+    'folder-add': 'Add existing files',
     'folder-details': 'Folder details',
     'empty-trash': 'Empty the trash?',
     'collection-edit': 'Edit collection',
@@ -1795,6 +1827,16 @@ export function Workspace() {
                             <Layers3 size={16} />
                           </button>
                         </Tooltip>
+                        {folderId && (
+                          <button
+                            className="btn"
+                            disabled={busy}
+                            onClick={() => void removeFromFolder(selected)}
+                          >
+                            <FolderOutput size={16} />
+                            Remove from folder
+                          </button>
+                        )}
                         <Tooltip label="Trash selected">
                           <button
                             className="icon-btn danger"
@@ -2308,26 +2350,35 @@ export function Workspace() {
       )}
       <Dialog
         open={Boolean(action)}
+        className={
+          action?.type === 'folder-add' || action?.type === 'collection-add'
+            ? 'file-picker-dialog'
+            : ''
+        }
         onOpenChange={(open) => {
           if (!open && !busy) setAction(null);
         }}
         title={action ? dialogTitles[action.type] : ''}
         description={
-          action?.type === 'revoke-shares'
-            ? 'All links for this file will stop granting access. You can create a new link later.'
-            : action?.type === 'delete' ||
-                action?.type === 'empty-trash' ||
-                action?.type === 'folder-delete'
-              ? 'This removes the original, previews, and annotations. This cannot be undone.'
-              : action?.type === 'folder-trash'
-                ? 'This folder and its active contents will move to trash. You can restore them later.'
-                : action?.type === 'collection-delete'
-                  ? 'The collection will be removed. Its files remain in your vault.'
-                  : action?.type === 'share'
-                    ? 'Only this file will be accessible. You can revoke the link at any time.'
-                    : action?.type === 'details'
-                      ? 'Your original file is stored privately.'
-                      : 'Changes are saved to your private vault.'
+          action?.type === 'folder-add'
+            ? 'Only files without a folder are shown.'
+            : action?.type === 'collection-add'
+              ? 'Choose files for this collection.'
+              : action?.type === 'revoke-shares'
+                ? 'All links for this file will stop granting access. You can create a new link later.'
+                : action?.type === 'delete' ||
+                    action?.type === 'empty-trash' ||
+                    action?.type === 'folder-delete'
+                  ? 'This removes the original, previews, and annotations. This cannot be undone.'
+                  : action?.type === 'folder-trash'
+                    ? 'This folder and its active contents will move to trash. You can restore them later.'
+                    : action?.type === 'collection-delete'
+                      ? 'The collection will be removed. Its files remain in your vault.'
+                      : action?.type === 'share'
+                        ? 'Only this file will be accessible. You can revoke the link at any time.'
+                        : action?.type === 'details'
+                          ? 'Your original file is stored privately.'
+                          : 'Changes are saved to your private vault.'
         }
       >
         {action?.type === 'folder-add' && folderId ? (
@@ -2342,6 +2393,7 @@ export function Workspace() {
                   action: 'move',
                   ids,
                   folderId,
+                  unfiledOnly: true,
                 });
               } finally {
                 setBusy(false);
