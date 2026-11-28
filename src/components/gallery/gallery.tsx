@@ -21,9 +21,14 @@ import {
   ArrowUpRight,
   Trash2,
   X,
+  Check,
+  FolderTree,
+  Square,
 } from 'lucide-react';
 import { FileTypeFilter } from '@/components/files/type-filter';
 import { Select } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { FolderUnlock } from '@/components/folders/unlock';
 import { Dialog } from '@/components/ui/dialog';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useFolderAuthorization } from '@/hooks/use-folder-authorization';
@@ -50,7 +55,11 @@ const FileSharing = dynamic(() =>
 );
 type FileDialog = { kind: 'preview' | 'details' | 'sharing'; file: VaultFile };
 
-export function Gallery() {
+export function Gallery({
+  folderId,
+  embedded = false,
+}: { folderId?: string; embedded?: boolean } = {}) {
+  const [includeSubfolders, setIncludeSubfolders] = useState(false);
   const [direction, setDirection] = useState('desc');
   const [types, setTypes] = useState<string[]>([]);
   const [deleteMode, setDeleteMode] = useState(false);
@@ -81,7 +90,15 @@ export function Gallery() {
     return () => observer.disconnect();
   }, []);
   const query = useInfiniteQuery({
-    queryKey: ['files', 'gallery', 'media', direction, [...types].sort()],
+    queryKey: [
+      'files',
+      'gallery',
+      'media',
+      folderId ?? null,
+      includeSubfolders,
+      direction,
+      [...types].sort(),
+    ],
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({
@@ -91,6 +108,10 @@ export function Gallery() {
         limit: '100',
         page: String(pageParam),
       });
+      if (folderId) {
+        params.set('folder', folderId);
+        params.set('includeSubfolders', String(includeSubfolders));
+      }
       for (const type of types) params.append('type', type);
       return api<FileResponse>(
         `/api/files?${params}`,
@@ -316,21 +337,40 @@ export function Gallery() {
   }
 
   return (
-    <div className="gallery-page" ref={gallery}>
-      <header className="gallery-heading">
-        <div>
-          <h1>
-            Gallery<span className="gallery-title-dot">.</span>
-          </h1>
-          <p>Your photos and videos, one day at a time.</p>
-        </div>
-        {count !== undefined && (
-          <span className="gallery-total">
-            {count.toLocaleString()} {count === 1 ? 'item' : 'items'}
-          </span>
-        )}
-      </header>
+    <div
+      className={`gallery-page${embedded ? ' gallery-embedded' : ''}`}
+      ref={gallery}
+    >
+      {!embedded && (
+        <header className="gallery-heading">
+          <div>
+            <h1>
+              Gallery<span className="gallery-title-dot">.</span>
+            </h1>
+            <p>Your photos and videos, one day at a time.</p>
+          </div>
+          {count !== undefined && (
+            <span className="gallery-total">
+              {count.toLocaleString()} {count === 1 ? 'item' : 'items'}
+            </span>
+          )}
+        </header>
+      )}
       <div className="gallery-filters" aria-label="Gallery filters">
+        {folderId && !embedded && (
+          <label className="gallery-subfolder-filter">
+            <Input
+              type="checkbox"
+              checked={includeSubfolders}
+              disabled={deleting}
+              onChange={(event) => {
+                setIncludeSubfolders(event.target.checked);
+                setSelected([]);
+              }}
+            />
+            Include subfolders
+          </label>
+        )}
         <Select
           aria-label="Gallery date order"
           value={direction}
@@ -340,15 +380,15 @@ export function Gallery() {
             setSelected([]);
           }}
         >
-          <option value="desc">New to old</option>
-          <option value="asc">Old to new</option>
+          <option value="desc">{embedded ? 'Newest' : 'New to old'}</option>
+          <option value="asc">{embedded ? 'Oldest' : 'Old to new'}</option>
         </Select>
         <div
           className={deleting ? 'gallery-disabled-filter' : undefined}
           inert={deleting}
         >
           <FileTypeFilter
-            allLabel="All photos & videos"
+            allLabel={embedded ? 'All types' : 'All photos & videos'}
             options={query.data?.pages[0]?.fileTypes ?? []}
             value={types}
             onChange={(value) => {
@@ -357,8 +397,13 @@ export function Gallery() {
             }}
           />
         </div>
+        {embedded && count !== undefined && (
+          <span className="gallery-total">
+            {count.toLocaleString()} {count === 1 ? 'item' : 'items'}
+          </span>
+        )}
         <div className="gallery-delete-controls">
-          {!deleteMode && <AddMediaLink />}
+          {!deleteMode && !embedded && <AddMediaLink folderId={folderId} />}
           {deleteMode ? (
             <>
               <span className="gallery-selected-count" role="status">
@@ -387,6 +432,59 @@ export function Gallery() {
                 Cancel
               </button>
             </>
+          ) : embedded ? (
+            <Menu.Root>
+              <Menu.Trigger asChild>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Gallery options"
+                  title="Gallery options"
+                >
+                  <MoreVertical size={18} />
+                </button>
+              </Menu.Trigger>
+              <Menu.Portal>
+                <Menu.Content
+                  className="menu-content"
+                  align="end"
+                  sideOffset={5}
+                  collisionPadding={12}
+                >
+                  <Menu.CheckboxItem
+                    className="menu-item"
+                    checked={includeSubfolders}
+                    onCheckedChange={(checked) => {
+                      setIncludeSubfolders(checked === true);
+                      setSelected([]);
+                    }}
+                  >
+                    <FolderTree size={15} />
+                    Include subfolders
+                    <span
+                      style={{ marginLeft: 'auto', display: 'inline-flex' }}
+                      aria-hidden="true"
+                    >
+                      {includeSubfolders ? (
+                        <Check size={15} />
+                      ) : (
+                        <Square size={14} color="var(--muted)" />
+                      )}
+                    </span>
+                  </Menu.CheckboxItem>
+                  <Menu.Item
+                    className="menu-item"
+                    onSelect={() => {
+                      setDeleteMode(true);
+                      closeDialog();
+                      setNotice('');
+                    }}
+                  >
+                    <Trash2 size={15} /> Select files to delete
+                  </Menu.Item>
+                </Menu.Content>
+              </Menu.Portal>
+            </Menu.Root>
           ) : (
             <button
               type="button"
@@ -463,23 +561,31 @@ export function Gallery() {
           </button>
         </div>
       )}
-      {!query.isPending && !query.isError && !files.length && (
-        <div className="gallery-empty">
-          <div className="gallery-empty-icon">
-            <Images size={32} strokeWidth={1.3} />
-          </div>
-          <h2>
-            {types.length
-              ? 'Nothing in this frame'
-              : 'Your gallery starts here'}
-          </h2>
-          <p>
-            {types.length
-              ? 'Try another file type to find your photos and videos.'
-              : 'Your photo and video uploads will appear here, arranged by date.'}
-          </p>
-        </div>
+      {query.data?.pages[0]?.lockedFolder && (
+        <FolderUnlock folder={query.data.pages[0].lockedFolder} />
       )}
+      {!query.isPending &&
+        !query.isError &&
+        !query.data?.pages[0]?.lockedFolder &&
+        !files.length && (
+          <div className="gallery-empty">
+            <div className="gallery-empty-icon">
+              <Images size={32} strokeWidth={1.3} />
+            </div>
+            <h2>
+              {types.length
+                ? 'Nothing in this frame'
+                : 'Your gallery starts here'}
+            </h2>
+            <p>
+              {types.length
+                ? 'Try another file type to find your photos and videos.'
+                : folderId
+                  ? 'No photos or videos here. Open a subfolder or switch to Files.'
+                  : 'Your photo and video uploads will appear here, arranged by date.'}
+            </p>
+          </div>
+        )}
       {Array.from(groups, ([day, items], groupIndex) => (
         <section
           className="gallery-day"

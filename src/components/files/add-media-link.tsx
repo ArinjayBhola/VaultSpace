@@ -13,13 +13,19 @@ export function AddMediaLink({
   initialUrl,
   initialBookmarkOnly = false,
   label = 'Add media link',
+  initialOpen = false,
+  hideTrigger = false,
+  onClose,
 }: {
   folderId?: string | null;
   initialUrl?: string;
   initialBookmarkOnly?: boolean;
   label?: string;
+  initialOpen?: boolean;
+  hideTrigger?: boolean;
+  onClose?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [url, setUrl] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,6 +77,7 @@ export function AddMediaLink({
         ),
       );
       setOpen(false);
+      onClose?.();
       setUrl('');
       setName('');
       setBookmarkOnly(false);
@@ -90,21 +97,23 @@ export function AddMediaLink({
   }
   return (
     <>
-      <button
-        type="button"
-        className="btn"
-        onClick={() => {
-          setError('');
-          setNotice('');
-          setWarning('');
-          setDirectMediaKind(null);
-          setBookmarkOnly(initialBookmarkOnly);
-          if (initialUrl) setUrl(initialUrl);
-          setOpen(true);
-        }}
-      >
-        <Link2 size={16} /> {label}
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setError('');
+            setNotice('');
+            setWarning('');
+            setDirectMediaKind(null);
+            setBookmarkOnly(initialBookmarkOnly);
+            if (initialUrl) setUrl(initialUrl);
+            setOpen(true);
+          }}
+        >
+          <Link2 size={16} /> {label}
+        </button>
+      )}
       {notice && (
         <span role="status" className="file-subtitle">
           {notice}
@@ -113,7 +122,10 @@ export function AddMediaLink({
       <Dialog
         open={open}
         onOpenChange={(value) => {
-          if (!inFlight.current) setOpen(value);
+          if (!inFlight.current) {
+            setOpen(value);
+            if (!value) onClose?.();
+          }
         }}
         title="Add a link"
         description="Save an image, video, or webpage link. Media loads from its original website. Nothing is uploaded to your cloud storage."

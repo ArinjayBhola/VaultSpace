@@ -46,6 +46,7 @@ export const searchFilters = z.object({
     ),
   folder: id.optional(),
   excludeFolder: id.optional(),
+  includeSubfolders: z.enum(['true', 'false']).default('false'),
   collection: id.optional(),
   minSize: z.coerce.number().nonnegative().optional(),
   maxSize: z.coerce.number().nonnegative().optional(),

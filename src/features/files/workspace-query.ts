@@ -141,9 +141,14 @@ export async function workspaceData(
           eq(files.ownerId, ownerId),
           eq(files.uploadStatus, 'complete'),
           fileAccessSQL(access.sessionId),
-          fileDiscoverySQL(query.view === 'gallery' ? undefined : query.folder),
+          query.view === 'gallery'
+            ? galleryVisibilitySQL(
+                ownerId,
+                query.folder,
+                query.includeSubfolders === 'true',
+              )
+            : fileDiscoverySQL(query.folder),
           query.view === 'gallery' ? galleryMediaSQL() : undefined,
-          query.view === 'gallery' ? galleryVisibilitySQL() : undefined,
           query.view === 'trash'
             ? sql`${files.deletedAt} is not null`
             : isNull(files.deletedAt),

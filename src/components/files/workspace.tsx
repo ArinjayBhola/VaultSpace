@@ -24,7 +24,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { Input, Textarea } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { DateTimePicker } from '@/components/ui/date-picker';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -67,6 +67,9 @@ const CollectionPicker = dynamic(() =>
   import('@/components/collections/picker').then(
     (module) => module.CollectionPicker,
   ),
+);
+const FolderGallery = dynamic(() =>
+  import('@/components/gallery/gallery').then((module) => module.Gallery),
 );
 const CollectionFilePicker = dynamic(() =>
   import('@/components/collections/file-picker').then(
@@ -174,6 +177,24 @@ const titles: Record<string, [string, string]> = {
   '/activity': ['Recent activity', 'Everything that happens in your vault.'],
   '/shared': ['Shared links', 'Your files. Shared on your terms.'],
 };
+function FolderCardLink({
+  id,
+  trashed,
+  children,
+}: {
+  id: string;
+  trashed: boolean;
+  children: ReactNode;
+}) {
+  return trashed ? (
+    <div style={{ minWidth: 0, flex: 1 }}>{children}</div>
+  ) : (
+    <Link href={`/folders/${id}`} style={{ minWidth: 0, flex: 1 }}>
+      {children}
+    </Link>
+  );
+}
+
 export function Workspace() {
   const {
     authorize,
@@ -189,6 +210,7 @@ export function Workspace() {
   const folderId = pathname.startsWith('/folders/')
     ? pathname.split('/')[2]
     : null;
+  const folderGallery = Boolean(folderId) && params.get('display') !== 'files';
   const collectionId = pathname.startsWith('/collections/')
     ? pathname.split('/')[2]
     : null;
@@ -216,6 +238,7 @@ export function Workspace() {
     setMenuSide(bottom - rect.bottom >= rect.top - top ? 'bottom' : 'top');
   }
   const [drag, setDrag] = useState(false);
+  const [folderLinkOpen, setFolderLinkOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
   const [password, setPassword] = useState('');
   const [secureFolder, setSecureFolder] = useState(false);
@@ -233,7 +256,14 @@ export function Workspace() {
     queueMicrotask(() => setQ(queryFromURL));
   }, [queryFromURL]);
   useEffect(() => {
-    if (overview || special || collectionPage || q === queryFromURL) return;
+    if (
+      folderGallery ||
+      overview ||
+      special ||
+      collectionPage ||
+      q === queryFromURL
+    )
+      return;
     const timer = setTimeout(() => {
       const next = new URLSearchParams(params.toString());
       if (q) next.set('q', q);
@@ -248,6 +278,7 @@ export function Workspace() {
     overview,
     special,
     collectionPage,
+    folderGallery,
     pathname,
     params,
     router,
@@ -277,6 +308,7 @@ export function Workspace() {
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
+        folderGallery ||
         event.defaultPrevented ||
         document.querySelector('[role="dialog"]') ||
         (event.target instanceof Element &&
@@ -300,7 +332,7 @@ export function Workspace() {
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [data?.files, overview, special, collectionPage]);
+  }, [data?.files, overview, special, collectionPage, folderGallery]);
   const title = folderId
     ? (data?.breadcrumbs.at(-1)?.name ?? 'Folder')
     : collectionId
@@ -930,7 +962,7 @@ export function Workspace() {
                 }}
               >
                 <Link href="/files">My files</Link>
-                {data?.breadcrumbs.map((c) => (
+                {data?.breadcrumbs.slice(0, -1).map((c) => (
                   <span
                     key={c.id}
                     style={{
@@ -946,7 +978,7 @@ export function Workspace() {
               </div>
             )}
             <h1>{title}</h1>
-            <p>{subtitle}</p>
+            {!folderId && <p>{subtitle}</p>}
           </div>
           {trash && (
             <button
@@ -958,66 +990,127 @@ export function Workspace() {
               Empty trash
             </button>
           )}
-          {!special && !trash && (
-            <div className="page-actions">
-              <button
-                className="btn"
-                onClick={() =>
-                  openAction({
-                    type: collectionId
-                      ? 'collection-add'
-                      : collectionPage
-                        ? 'collection-create'
-                        : 'folder-create',
-                  })
+          {folderId ? (
+            <div className="page-actions folder-page-actions">
+              <Select
+                aria-label="Folder view"
+                value={folderGallery ? 'gallery' : 'files'}
+                onChange={(event) =>
+                  filter(
+                    'display',
+                    event.target.value === 'files' ? 'files' : '',
+                  )
                 }
               >
-                {collectionPage || collectionId ? (
-                  <Plus size={16} />
-                ) : (
-                  <FolderPlus size={16} />
-                )}
-                <span>
-                  {collectionId
-                    ? 'Add files'
-                    : collectionPage
-                      ? 'New collection'
-                      : 'New folder'}
-                </span>
-              </button>
-              {collectionId && data?.currentCollection && (
+                <option value="gallery">Gallery</option>
+                <option value="files">Files</option>
+              </Select>
+              <Menu.Root>
+                <Menu.Trigger asChild>
+                  <button type="button" className="btn primary">
+                    <Plus size={16} /> Add
+                  </button>
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content
+                    className="menu-content"
+                    align="end"
+                    sideOffset={5}
+                    collisionPadding={12}
+                  >
+                    <Menu.Item
+                      className="menu-item"
+                      onSelect={() => pick(folderId)}
+                    >
+                      <Upload size={15} /> Upload files
+                    </Menu.Item>
+                    <Menu.Item
+                      className="menu-item"
+                      onSelect={() => openAction({ type: 'folder-add' })}
+                    >
+                      <FolderInput size={15} /> Add existing files
+                    </Menu.Item>
+                    <Menu.Item
+                      className="menu-item"
+                      onSelect={() => setFolderLinkOpen(true)}
+                    >
+                      <Link2 size={15} /> Add media link
+                    </Menu.Item>
+                    <Menu.Item
+                      className="menu-item"
+                      onSelect={() => openAction({ type: 'folder-create' })}
+                    >
+                      <FolderPlus size={15} /> New folder
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
+              {folderLinkOpen && (
+                <AddMediaLink
+                  folderId={folderId}
+                  initialOpen
+                  hideTrigger
+                  onClose={() => setFolderLinkOpen(false)}
+                />
+              )}
+            </div>
+          ) : (
+            !special &&
+            !trash && (
+              <div className="page-actions">
                 <button
                   className="btn"
                   onClick={() =>
                     openAction({
-                      type: 'collection-edit',
-                      collection: data.currentCollection ?? undefined,
+                      type: collectionId
+                        ? 'collection-add'
+                        : collectionPage
+                          ? 'collection-create'
+                          : 'folder-create',
                     })
                   }
                 >
-                  <Pencil size={15} />
-                  Edit collection
+                  {collectionPage || collectionId ? (
+                    <Plus size={16} />
+                  ) : (
+                    <FolderPlus size={16} />
+                  )}
+                  <span>
+                    {collectionId
+                      ? 'Add files'
+                      : collectionPage
+                        ? 'New collection'
+                        : 'New folder'}
+                  </span>
                 </button>
-              )}
-              {!collectionPage && !collectionId && (
-                <button className="btn primary" onClick={() => pick(folderId)}>
-                  <Upload size={16} />
-                  Upload files
-                </button>
-              )}
-              {folderId && !data?.lockedFolder && (
-                <button
-                  className="btn"
-                  onClick={() => openAction({ type: 'folder-add' })}
-                >
-                  <FolderInput size={16} />
-                  Add existing files
-                </button>
-              )}
-              {!collectionPage && !collectionId && !data?.lockedFolder && (
-                <AddMediaLink folderId={folderId} />
-              )}
-            </div>
+                {collectionId && data?.currentCollection && (
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      openAction({
+                        type: 'collection-edit',
+                        collection: data.currentCollection ?? undefined,
+                      })
+                    }
+                  >
+                    <Pencil size={15} />
+                    Edit collection
+                  </button>
+                )}
+                {!collectionPage && !collectionId && (
+                  <button
+                    className="btn primary"
+                    onClick={() => pick(folderId)}
+                  >
+                    <Upload size={16} />
+                    Upload files
+                  </button>
+                )}
+                {!collectionPage && !collectionId && !data?.lockedFolder && (
+                  <AddMediaLink folderId={folderId} />
+                )}
+              </div>
+            )
           )}
         </div>
       )}
@@ -1281,278 +1374,284 @@ export function Workspace() {
             </>
           ) : (
             <>
-              {showFolders && (
-                <>
-                  <div className="section-heading">
-                    <h2>{trash ? 'Deleted folders' : 'Folders'}</h2>
-                    {overview && (
-                      <Link
-                        href="/files"
-                        className="link"
-                        style={{
-                          display: 'flex',
-                          gap: 5,
-                          alignItems: 'center',
-                        }}
-                      >
-                        View all
-                        <ChevronRight size={13} />
-                      </Link>
-                    )}
-                  </div>
-                  {data?.folders.length ? (
-                    <div className="folder-grid">
-                      {data.folders.map((f) => (
-                        <div className="card folder-card" key={f.id}>
-                          <Folder
-                            size={30}
-                            color="#e5ad43"
-                            fill="#fce7b5"
-                            strokeWidth={1.5}
-                          />
-                          <Link
-                            href={`/folders/${f.id}`}
-                            style={{ minWidth: 0, flex: 1 }}
-                          >
-                            <div className="file-name">
-                              {f.protected && (
-                                <LockKeyhole
-                                  size={12}
-                                  style={{ display: 'inline', marginRight: 5 }}
-                                />
-                              )}
-                              {f.name}
-                            </div>
-                            <div className="file-subtitle">
-                              {trash
-                                ? f.purgeRequestedAt
-                                  ? 'Permanent cleanup queued'
-                                  : `Auto-deletes ${date(trashDeletionDate(f.deletedAt, data.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS))}`
-                                : f.protected
-                                  ? f.locked
-                                    ? 'Password protected'
-                                    : 'Unlocked (30 min session)'
-                                  : 'Folder'}
-                            </div>
-                          </Link>
-                          <Menu.Root>
-                            <Tooltip label={`Actions for folder ${f.name}`}>
-                              <Menu.Trigger
-                                asChild
-                                onPointerDownCapture={(event) =>
-                                  preferMenuSide(event.currentTarget)
-                                }
-                                onKeyDownCapture={(event) =>
-                                  preferMenuSide(event.currentTarget)
-                                }
-                              >
-                                <button
-                                  className="icon-btn"
-                                  aria-label={`Actions for folder ${f.name}`}
-                                >
-                                  <MoreHorizontal size={15} />
-                                </button>
-                              </Menu.Trigger>
-                            </Tooltip>
-                            <Menu.Portal>
-                              <Menu.Content
-                                className="menu-content"
-                                side={menuSide}
-                                align="end"
-                                sideOffset={5}
-                                avoidCollisions
-                                collisionPadding={12}
-                                sticky="partial"
-                              >
-                                {f.protected && (
-                                  <Menu.Item
-                                    className="menu-item"
-                                    onSelect={() => {
-                                      if (f.locked) {
-                                        void requestUnlock({
-                                          id: f.id,
-                                          name: f.name,
-                                        })
-                                          .then((unlocked) => {
-                                            if (unlocked)
-                                              void queryClient.invalidateQueries(
-                                                { queryKey: ['files'] },
-                                              );
-                                          })
-                                          .catch((cause) =>
-                                            setError(
-                                              cause instanceof Error
-                                                ? cause.message
-                                                : 'Could not unlock folder.',
-                                            ),
-                                          );
-                                        return;
-                                      }
-                                      void api(
-                                        '/api/folders/' + f.id + '/access',
-                                        { action: 'lock' },
-                                      )
-                                        .then(() => {
-                                          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Discard private previews and query caches after locking.
-                                          window.location.assign(
-                                            '/folders/' + f.id,
-                                          );
-                                        })
-                                        .catch((cause) =>
-                                          setError(cause.message),
-                                        );
-                                    }}
-                                  >
-                                    <LockKeyhole size={15} />
-                                    {f.locked ? 'Unlock folder' : 'Lock folder'}
-                                  </Menu.Item>
-                                )}
-                                {trash ? (
-                                  <>
-                                    <Menu.Item
-                                      className="menu-item"
-                                      onSelect={() =>
-                                        void mutate({
-                                          operation: 'folder-action',
-                                          id: f.id,
-                                          action: 'restore',
-                                        }).catch((e) => setError(e.message))
-                                      }
-                                    >
-                                      Restore folder
-                                    </Menu.Item>
-                                    <Menu.Item
-                                      disabled={Boolean(f.purgeRequestedAt)}
-                                      className="menu-item"
-                                      onSelect={() =>
-                                        openAction({
-                                          type: 'folder-rename',
-                                          folder: f,
-                                        })
-                                      }
-                                    >
-                                      Rename before restoring
-                                    </Menu.Item>
-                                    <Menu.Item
-                                      className="menu-item danger"
-                                      onSelect={() =>
-                                        openAction({
-                                          type: 'folder-delete',
-                                          folder: f,
-                                        })
-                                      }
-                                    >
-                                      Delete permanently
-                                    </Menu.Item>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Menu.Item
-                                      className="menu-item"
-                                      onSelect={() =>
-                                        openAction({
-                                          type: 'folder-rename',
-                                          folder: f,
-                                        })
-                                      }
-                                    >
-                                      Rename
-                                    </Menu.Item>
-                                    <Menu.Item
-                                      className="menu-item"
-                                      onSelect={() =>
-                                        openAction({
-                                          type: 'folder-details',
-                                          folder: f,
-                                        })
-                                      }
-                                    >
-                                      View details
-                                    </Menu.Item>
-                                    <Menu.Item
-                                      className="menu-item"
-                                      onSelect={() =>
-                                        openAction({
-                                          type: 'folder-move',
-                                          folder: f,
-                                        })
-                                      }
-                                    >
-                                      Move
-                                    </Menu.Item>
-                                    <Menu.Item
-                                      className="menu-item danger"
-                                      onSelect={() =>
-                                        openAction({
-                                          type: 'folder-trash',
-                                          folder: f,
-                                        })
-                                      }
-                                    >
-                                      Move to trash
-                                    </Menu.Item>
-                                  </>
-                                )}
-                              </Menu.Content>
-                            </Menu.Portal>
-                          </Menu.Root>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div
-                      className="card"
-                      style={{
-                        padding: '20px 24px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 14,
-                      }}
-                    >
-                      <Folder size={28} color="#c5a66a" />
-                      <div>
-                        <div
+              {showFolders &&
+                (!folderGallery || (data?.folderCount ?? 0) > 0) && (
+                  <>
+                    <div className="section-heading">
+                      <h2>{trash ? 'Deleted folders' : 'Folders'}</h2>
+                      {overview && (
+                        <Link
+                          href="/files"
+                          className="link"
                           style={{
-                            fontSize:
-                              'max(9px, calc(13.5px * var(--vault-font-scale, 1)))',
-                            fontWeight: 550,
+                            display: 'flex',
+                            gap: 5,
+                            alignItems: 'center',
                           }}
                         >
-                          {trash
-                            ? 'No deleted folders'
-                            : 'Room for a little order'}
-                        </div>
-                        <div
-                          className="muted"
-                          style={{
-                            fontSize:
-                              'max(9px, calc(13px * var(--vault-font-scale, 1)))',
-                            marginTop: 5,
-                          }}
-                        >
-                          {trash
-                            ? 'Deleted folders will appear here.'
-                            : 'Create your first folder to give your files a home.'}
-                        </div>
-                      </div>
-                      {!trash && (
-                        <Tooltip label="Create your first folder">
-                          <button
-                            className="icon-btn"
-                            style={{ marginLeft: 'auto' }}
-                            aria-label="Create your first folder"
-                            onClick={() =>
-                              openAction({ type: 'folder-create' })
-                            }
-                          >
-                            <Plus size={17} />
-                          </button>
-                        </Tooltip>
+                          View all
+                          <ChevronRight size={13} />
+                        </Link>
                       )}
                     </div>
-                  )}
-                </>
-              )}
+                    {data?.folders.length ? (
+                      <div className="folder-grid">
+                        {data.folders.map((f) => (
+                          <div className="card folder-card" key={f.id}>
+                            <Folder
+                              size={30}
+                              color="#e5ad43"
+                              fill="#fce7b5"
+                              strokeWidth={1.5}
+                            />
+                            <FolderCardLink
+                              id={f.id}
+                              trashed={trash || Boolean(f.deletedAt)}
+                            >
+                              <div className="file-name">
+                                {f.protected && (
+                                  <LockKeyhole
+                                    size={12}
+                                    style={{
+                                      display: 'inline',
+                                      marginRight: 5,
+                                    }}
+                                  />
+                                )}
+                                {f.name}
+                              </div>
+                              <div className="file-subtitle">
+                                {trash
+                                  ? f.purgeRequestedAt
+                                    ? 'Permanent cleanup queued'
+                                    : `Auto-deletes ${date(trashDeletionDate(f.deletedAt, data.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS))}`
+                                  : f.protected
+                                    ? f.locked
+                                      ? 'Password protected'
+                                      : 'Unlocked (30 min session)'
+                                    : 'Folder'}
+                              </div>
+                            </FolderCardLink>
+                            <Menu.Root>
+                              <Tooltip label={`Actions for folder ${f.name}`}>
+                                <Menu.Trigger
+                                  asChild
+                                  onPointerDownCapture={(event) =>
+                                    preferMenuSide(event.currentTarget)
+                                  }
+                                  onKeyDownCapture={(event) =>
+                                    preferMenuSide(event.currentTarget)
+                                  }
+                                >
+                                  <button
+                                    className="icon-btn"
+                                    aria-label={`Actions for folder ${f.name}`}
+                                  >
+                                    <MoreHorizontal size={15} />
+                                  </button>
+                                </Menu.Trigger>
+                              </Tooltip>
+                              <Menu.Portal>
+                                <Menu.Content
+                                  className="menu-content"
+                                  side={menuSide}
+                                  align="end"
+                                  sideOffset={5}
+                                  avoidCollisions
+                                  collisionPadding={12}
+                                  sticky="partial"
+                                >
+                                  {f.protected && (
+                                    <Menu.Item
+                                      className="menu-item"
+                                      onSelect={() => {
+                                        if (f.locked) {
+                                          void requestUnlock({
+                                            id: f.id,
+                                            name: f.name,
+                                          })
+                                            .then((unlocked) => {
+                                              if (unlocked)
+                                                void queryClient.invalidateQueries(
+                                                  { queryKey: ['files'] },
+                                                );
+                                            })
+                                            .catch((cause) =>
+                                              setError(
+                                                cause instanceof Error
+                                                  ? cause.message
+                                                  : 'Could not unlock folder.',
+                                              ),
+                                            );
+                                          return;
+                                        }
+                                        void api(
+                                          '/api/folders/' + f.id + '/access',
+                                          { action: 'lock' },
+                                        )
+                                          .then(() => {
+                                            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Discard private previews and query caches after locking.
+                                            window.location.assign(
+                                              '/folders/' + f.id,
+                                            );
+                                          })
+                                          .catch((cause) =>
+                                            setError(cause.message),
+                                          );
+                                      }}
+                                    >
+                                      <LockKeyhole size={15} />
+                                      {f.locked
+                                        ? 'Unlock folder'
+                                        : 'Lock folder'}
+                                    </Menu.Item>
+                                  )}
+                                  {trash ? (
+                                    <>
+                                      <Menu.Item
+                                        className="menu-item"
+                                        onSelect={() =>
+                                          void mutate({
+                                            operation: 'folder-action',
+                                            id: f.id,
+                                            action: 'restore',
+                                          }).catch((e) => setError(e.message))
+                                        }
+                                      >
+                                        Restore folder
+                                      </Menu.Item>
+                                      <Menu.Item
+                                        disabled={Boolean(f.purgeRequestedAt)}
+                                        className="menu-item"
+                                        onSelect={() =>
+                                          openAction({
+                                            type: 'folder-rename',
+                                            folder: f,
+                                          })
+                                        }
+                                      >
+                                        Rename before restoring
+                                      </Menu.Item>
+                                      <Menu.Item
+                                        className="menu-item danger"
+                                        onSelect={() =>
+                                          openAction({
+                                            type: 'folder-delete',
+                                            folder: f,
+                                          })
+                                        }
+                                      >
+                                        Delete permanently
+                                      </Menu.Item>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Menu.Item
+                                        className="menu-item"
+                                        onSelect={() =>
+                                          openAction({
+                                            type: 'folder-rename',
+                                            folder: f,
+                                          })
+                                        }
+                                      >
+                                        Rename
+                                      </Menu.Item>
+                                      <Menu.Item
+                                        className="menu-item"
+                                        onSelect={() =>
+                                          openAction({
+                                            type: 'folder-details',
+                                            folder: f,
+                                          })
+                                        }
+                                      >
+                                        View details
+                                      </Menu.Item>
+                                      <Menu.Item
+                                        className="menu-item"
+                                        onSelect={() =>
+                                          openAction({
+                                            type: 'folder-move',
+                                            folder: f,
+                                          })
+                                        }
+                                      >
+                                        Move
+                                      </Menu.Item>
+                                      <Menu.Item
+                                        className="menu-item danger"
+                                        onSelect={() =>
+                                          openAction({
+                                            type: 'folder-trash',
+                                            folder: f,
+                                          })
+                                        }
+                                      >
+                                        Move to trash
+                                      </Menu.Item>
+                                    </>
+                                  )}
+                                </Menu.Content>
+                              </Menu.Portal>
+                            </Menu.Root>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div
+                        className="card"
+                        style={{
+                          padding: '20px 24px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 14,
+                        }}
+                      >
+                        <Folder size={28} color="#c5a66a" />
+                        <div>
+                          <div
+                            style={{
+                              fontSize:
+                                'max(9px, calc(13.5px * var(--vault-font-scale, 1)))',
+                              fontWeight: 550,
+                            }}
+                          >
+                            {trash
+                              ? 'No deleted folders'
+                              : 'Room for a little order'}
+                          </div>
+                          <div
+                            className="muted"
+                            style={{
+                              fontSize:
+                                'max(9px, calc(13px * var(--vault-font-scale, 1)))',
+                              marginTop: 5,
+                            }}
+                          >
+                            {trash
+                              ? 'Deleted folders will appear here.'
+                              : 'Create your first folder to give your files a home.'}
+                          </div>
+                        </div>
+                        {!trash && (
+                          <Tooltip label="Create your first folder">
+                            <button
+                              className="icon-btn"
+                              style={{ marginLeft: 'auto' }}
+                              aria-label="Create your first folder"
+                              onClick={() =>
+                                openAction({ type: 'folder-create' })
+                              }
+                            >
+                              <Plus size={17} />
+                            </button>
+                          </Tooltip>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
               {showFolders && (data?.folderCount ?? 0) > 100 && (
                 <div className="pagination">
                   <span>{data?.folderCount} folders</span>
@@ -1587,566 +1686,512 @@ export function Workspace() {
                   </div>
                 </div>
               )}
-              <div className="section-heading">
-                <h2>
-                  {overview
-                    ? 'Recent files'
-                    : trash
-                      ? 'Deleted files'
-                      : collectionId
-                        ? 'Collection files'
-                        : 'Your files'}{' '}
-                  {data && (
-                    <span
-                      className="muted"
-                      style={{
-                        fontSize:
-                          'max(9px, calc(13px * var(--vault-font-scale, 1)))',
-                        fontWeight: 400,
-                        marginLeft: 5,
-                      }}
-                    >
-                      {data.count} {data.count === 1 ? 'file' : 'files'}
-                    </span>
-                  )}
-                </h2>
-                {overview ? (
-                  <Link className="link" href="/recent">
-                    View all →
-                  </Link>
-                ) : null}
-              </div>
-              {!overview && (
-                <form
-                  className="toolbar file-toolbar"
-                  role="search"
-                  aria-label="Search workspace files"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    filter('q', q);
-                  }}
-                >
-                  <Input
-                    className="file-toolbar-search"
-                    aria-label="Search files"
-                    placeholder="Search by file name or type"
-                    value={q}
-                    onChange={(event) => setQ(event.target.value)}
-                  />
-                  <FileTypeFilter
-                    options={data?.fileTypes ?? []}
-                    value={params.getAll('type')}
-                    onChange={(types) => {
-                      const next = new URLSearchParams(params.toString());
-                      next.delete('type');
-                      next.delete('page');
-                      for (const type of types) next.append('type', type);
-                      router.replace(pathname + '?' + next.toString());
-                      setSelected([]);
-                    }}
-                  />
-                  <button type="submit" className="btn primary">
-                    <Search size={15} />
-                    Search
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      setQ('');
-                      router.replace(pathname);
-                      setSelected([]);
-                    }}
-                  >
-                    Clear
-                  </button>
-                  <div className="file-toolbar-actions">
-                    <Select
-                      aria-label="Sort files"
-                      value={params.get('sort') ?? 'created'}
-                      onChange={(e) => filter('sort', e.target.value)}
-                      style={{
-                        fontSize:
-                          'max(9px, calc(13px * var(--vault-font-scale, 1)))',
-                        padding: '8px 10px',
-                      }}
-                    >
-                      {params.get('q') && (
-                        <option value="relevance">Relevance</option>
+              {folderGallery && folderId ? (
+                <FolderGallery key={folderId} folderId={folderId} embedded />
+              ) : (
+                <>
+                  <div className="section-heading">
+                    <h2>
+                      {overview
+                        ? 'Recent files'
+                        : trash
+                          ? 'Deleted files'
+                          : collectionId
+                            ? 'Collection files'
+                            : 'Your files'}{' '}
+                      {data && (
+                        <span
+                          className="muted"
+                          style={{
+                            fontSize:
+                              'max(9px, calc(13px * var(--vault-font-scale, 1)))',
+                            fontWeight: 400,
+                            marginLeft: 5,
+                          }}
+                        >
+                          {data.count} {data.count === 1 ? 'file' : 'files'}
+                        </span>
                       )}
-                      <option value="created">Upload date</option>
-                      <option value="name">Name</option>
-                      <option value="modified">Modified date</option>
-                      <option value="size">File size</option>
-                      <option value="type">File type</option>
-                    </Select>
-                    <div
-                      style={{
-                        display: 'flex',
-                        padding: 3,
-                        border: '1px solid var(--border)',
-                        borderRadius: 7,
+                    </h2>
+                    {overview ? (
+                      <Link className="link" href="/recent">
+                        View all →
+                      </Link>
+                    ) : null}
+                  </div>
+                  {!overview && (
+                    <form
+                      className="toolbar file-toolbar"
+                      role="search"
+                      aria-label="Search workspace files"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        filter('q', q);
                       }}
                     >
-                      <Tooltip label="Grid view">
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          aria-label="Grid view"
-                          aria-pressed={view === 'grid'}
-                          style={{
-                            width: 29,
-                            height: 27,
-                            background:
-                              view === 'grid' ? 'var(--soft)' : undefined,
-                            color: view === 'grid' ? 'var(--blue)' : undefined,
-                          }}
-                          onClick={() => changeView('grid')}
-                        >
-                          <Grid2X2 size={15} />
-                        </button>
-                      </Tooltip>
-                      <Tooltip label="List view">
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          aria-label="List view"
-                          aria-pressed={view === 'list'}
-                          style={{
-                            width: 29,
-                            height: 27,
-                            background:
-                              view === 'list' ? 'var(--soft)' : undefined,
-                            color: view === 'list' ? 'var(--blue)' : undefined,
-                          }}
-                          onClick={() => changeView('list')}
-                        >
-                          <List size={16} />
-                        </button>
-                      </Tooltip>
-                    </div>
-                  </div>
-                </form>
-              )}
-              {!overview && (
-                <FilterSummary
-                  collectionName={data?.currentCollection?.name}
-                  folderName={data?.breadcrumbs.at(-1)?.name}
-                />
-              )}
-              {selected.length > 0 && (
-                <div
-                  className="card toolbar selection-toolbar"
-                  role="region"
-                  aria-label="Selected file actions"
-                  style={{ padding: '10px 15px', background: 'var(--soft)' }}
-                >
-                  <strong
-                    aria-live="polite"
-                    style={{
-                      fontSize:
-                        'max(9px, calc(13.5px * var(--vault-font-scale, 1)))',
-                    }}
-                  >
-                    {selected.length} selected
-                  </strong>
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    {trash ? (
-                      <>
-                        <button
-                          className="btn"
-                          onClick={() => void bulk('restore')}
-                        >
-                          <RotateCcw size={14} />
-                          Restore
-                        </button>
-                        <button
-                          className="btn danger"
-                          onClick={() =>
-                            openAction({ type: 'delete', ids: selected })
-                          }
-                        >
-                          <Trash2 size={14} />
-                          Delete forever
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <Tooltip label="Star selected">
-                          <button
-                            className="icon-btn"
-                            aria-label="Star selected"
-                            onClick={() => void bulk('star')}
-                          >
-                            <Star size={16} />
-                          </button>
-                        </Tooltip>
-                        <Tooltip label="Download selected">
-                          <button
-                            className="icon-btn"
-                            aria-label="Download selected"
-                            onClick={() => {
-                              if (selected.length > 10) {
-                                setError(
-                                  'Download up to 10 files at a time. Your browser may ask to allow multiple downloads.',
-                                );
-                                return;
-                              }
-                              for (const id of selected) {
-                                const link = document.createElement('a');
-                                link.href = '/api/files/' + id + '/download';
-                                link.download = '';
-                                document.body.appendChild(link);
-                                link.click();
-                                link.remove();
-                              }
-                            }}
-                          >
-                            <Download size={16} />
-                          </button>
-                        </Tooltip>
-                        <Tooltip label="Move selected">
-                          <button
-                            className="icon-btn"
-                            aria-label="Move selected"
-                            onClick={() =>
-                              openAction({ type: 'move', ids: selected })
-                            }
-                          >
-                            <FolderInput size={17} />
-                          </button>
-                        </Tooltip>
-                        <Tooltip label="Add selected to collection">
-                          <button
-                            className="icon-btn"
-                            aria-label="Add selected to collection"
-                            onClick={() =>
-                              openAction({ type: 'collection', ids: selected })
-                            }
-                          >
-                            <Layers3 size={16} />
-                          </button>
-                        </Tooltip>
-                        {folderId && (
-                          <button
-                            className="btn"
-                            disabled={busy}
-                            onClick={() => void removeFromFolder(selected)}
-                          >
-                            <FolderOutput size={16} />
-                            Remove from folder
-                          </button>
-                        )}
-                        <Tooltip label="Trash selected">
-                          <button
-                            className="icon-btn danger"
-                            aria-label="Trash selected"
-                            onClick={() =>
-                              openAction({ type: 'trash', ids: selected })
-                            }
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </Tooltip>
-                      </>
-                    )}
-                    <Tooltip label="Clear selection">
-                      <button
-                        className="icon-btn"
-                        aria-label="Clear selection"
-                        onClick={() => setSelected([])}
-                      >
-                        <X size={16} />
+                      <Input
+                        className="file-toolbar-search"
+                        aria-label="Search files"
+                        placeholder="Search by file name or type"
+                        value={q}
+                        onChange={(event) => setQ(event.target.value)}
+                      />
+                      <FileTypeFilter
+                        options={data?.fileTypes ?? []}
+                        value={params.getAll('type')}
+                        onChange={(types) => {
+                          const next = new URLSearchParams(params.toString());
+                          next.delete('type');
+                          next.delete('page');
+                          for (const type of types) next.append('type', type);
+                          router.replace(pathname + '?' + next.toString());
+                          setSelected([]);
+                        }}
+                      />
+                      <button type="submit" className="btn primary">
+                        <Search size={15} />
+                        Search
                       </button>
-                    </Tooltip>
-                  </div>
-                </div>
-              )}
-              {!overview && data?.files.length ? (
-                <div className="file-selection-row">
-                  <label>
-                    <Input
-                      type="checkbox"
-                      checked={data.files.every((file) =>
-                        selected.includes(file.id),
-                      )}
-                      ref={(node) => {
-                        if (node)
-                          node.indeterminate =
-                            selected.length > 0 &&
-                            !data.files.every((file) =>
-                              selected.includes(file.id),
-                            );
-                      }}
-                      onChange={(event) =>
-                        setSelected(
-                          event.target.checked
-                            ? data.files.map((file) => file.id)
-                            : [],
-                        )
-                      }
-                    />
-                    Select this page
-                  </label>
-                  <span>
-                    {(data.page - 1) * data.limit + 1}-
-                    {Math.min(data.page * data.limit, data.count)} of{' '}
-                    {data.count} files
-                  </span>
-                  <span className="selection-keyboard-hint">
-                    Ctrl/Cmd+A to select | Esc to clear
-                  </span>
-                </div>
-              ) : null}
-              {isPending ? (
-                <div className="file-grid">
-                  {[1, 2, 3, 4].map((n) => (
-                    <div className="skeleton" style={{ height: 225 }} key={n} />
-                  ))}
-                </div>
-              ) : data?.files.length ? (
-                view === 'grid' ? (
-                  <div className="file-grid">
-                    {data.files.map((f, i) => (
-                      <motion.article
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.18 }}
-                        className={`card file-card ${selected.includes(f.id) ? 'selected' : ''}`}
-                        key={f.id}
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          setQ('');
+                          router.replace(
+                            folderId ? pathname + '?display=files' : pathname,
+                          );
+                          setSelected([]);
+                        }}
                       >
+                        Clear
+                      </button>
+                      <div className="file-toolbar-actions">
+                        <Select
+                          aria-label="Sort files"
+                          value={params.get('sort') ?? 'created'}
+                          onChange={(e) => filter('sort', e.target.value)}
+                          style={{
+                            fontSize:
+                              'max(9px, calc(13px * var(--vault-font-scale, 1)))',
+                            padding: '8px 10px',
+                          }}
+                        >
+                          {params.get('q') && (
+                            <option value="relevance">Relevance</option>
+                          )}
+                          <option value="created">Upload date</option>
+                          <option value="name">Name</option>
+                          <option value="modified">Modified date</option>
+                          <option value="size">File size</option>
+                          <option value="type">File type</option>
+                        </Select>
+                        <div
+                          style={{
+                            display: 'flex',
+                            padding: 3,
+                            border: '1px solid var(--border)',
+                            borderRadius: 7,
+                          }}
+                        >
+                          <Tooltip label="Grid view">
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label="Grid view"
+                              aria-pressed={view === 'grid'}
+                              style={{
+                                width: 29,
+                                height: 27,
+                                background:
+                                  view === 'grid' ? 'var(--soft)' : undefined,
+                                color:
+                                  view === 'grid' ? 'var(--blue)' : undefined,
+                              }}
+                              onClick={() => changeView('grid')}
+                            >
+                              <Grid2X2 size={15} />
+                            </button>
+                          </Tooltip>
+                          <Tooltip label="List view">
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label="List view"
+                              aria-pressed={view === 'list'}
+                              style={{
+                                width: 29,
+                                height: 27,
+                                background:
+                                  view === 'list' ? 'var(--soft)' : undefined,
+                                color:
+                                  view === 'list' ? 'var(--blue)' : undefined,
+                              }}
+                              onClick={() => changeView('list')}
+                            >
+                              <List size={16} />
+                            </button>
+                          </Tooltip>
+                        </div>
+                      </div>
+                    </form>
+                  )}
+                  {!overview && (
+                    <FilterSummary
+                      collectionName={data?.currentCollection?.name}
+                      folderName={data?.breadcrumbs.at(-1)?.name}
+                    />
+                  )}
+                  {selected.length > 0 && (
+                    <div
+                      className="card toolbar selection-toolbar"
+                      role="region"
+                      aria-label="Selected file actions"
+                      style={{
+                        padding: '10px 15px',
+                        background: 'var(--soft)',
+                      }}
+                    >
+                      <strong
+                        aria-live="polite"
+                        style={{
+                          fontSize:
+                            'max(9px, calc(13.5px * var(--vault-font-scale, 1)))',
+                        }}
+                      >
+                        {selected.length} selected
+                      </strong>
+                      <div
+                        style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}
+                      >
+                        {trash ? (
+                          <>
+                            <button
+                              className="btn"
+                              onClick={() => void bulk('restore')}
+                            >
+                              <RotateCcw size={14} />
+                              Restore
+                            </button>
+                            <button
+                              className="btn danger"
+                              onClick={() =>
+                                openAction({ type: 'delete', ids: selected })
+                              }
+                            >
+                              <Trash2 size={14} />
+                              Delete forever
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <Tooltip label="Star selected">
+                              <button
+                                className="icon-btn"
+                                aria-label="Star selected"
+                                onClick={() => void bulk('star')}
+                              >
+                                <Star size={16} />
+                              </button>
+                            </Tooltip>
+                            <Tooltip label="Download selected">
+                              <button
+                                className="icon-btn"
+                                aria-label="Download selected"
+                                onClick={() => {
+                                  if (selected.length > 10) {
+                                    setError(
+                                      'Download up to 10 files at a time. Your browser may ask to allow multiple downloads.',
+                                    );
+                                    return;
+                                  }
+                                  for (const id of selected) {
+                                    const link = document.createElement('a');
+                                    link.href =
+                                      '/api/files/' + id + '/download';
+                                    link.download = '';
+                                    document.body.appendChild(link);
+                                    link.click();
+                                    link.remove();
+                                  }
+                                }}
+                              >
+                                <Download size={16} />
+                              </button>
+                            </Tooltip>
+                            <Tooltip label="Move selected">
+                              <button
+                                className="icon-btn"
+                                aria-label="Move selected"
+                                onClick={() =>
+                                  openAction({ type: 'move', ids: selected })
+                                }
+                              >
+                                <FolderInput size={17} />
+                              </button>
+                            </Tooltip>
+                            <Tooltip label="Add selected to collection">
+                              <button
+                                className="icon-btn"
+                                aria-label="Add selected to collection"
+                                onClick={() =>
+                                  openAction({
+                                    type: 'collection',
+                                    ids: selected,
+                                  })
+                                }
+                              >
+                                <Layers3 size={16} />
+                              </button>
+                            </Tooltip>
+                            {folderId && (
+                              <button
+                                className="btn"
+                                disabled={busy}
+                                onClick={() => void removeFromFolder(selected)}
+                              >
+                                <FolderOutput size={16} />
+                                Remove from folder
+                              </button>
+                            )}
+                            <Tooltip label="Trash selected">
+                              <button
+                                className="icon-btn danger"
+                                aria-label="Trash selected"
+                                onClick={() =>
+                                  openAction({ type: 'trash', ids: selected })
+                                }
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </Tooltip>
+                          </>
+                        )}
+                        <Tooltip label="Clear selection">
+                          <button
+                            className="icon-btn"
+                            aria-label="Clear selection"
+                            onClick={() => setSelected([])}
+                          >
+                            <X size={16} />
+                          </button>
+                        </Tooltip>
+                      </div>
+                    </div>
+                  )}
+                  {!overview && data?.files.length ? (
+                    <div className="file-selection-row">
+                      <label>
                         <Input
                           type="checkbox"
-                          className="file-check"
-                          aria-label={`Select ${f.displayName}`}
-                          checked={selected.includes(f.id)}
-                          onChange={(e) =>
-                            select(
-                              f,
-                              i,
-                              e.nativeEvent instanceof MouseEvent
-                                ? e.nativeEvent
-                                : undefined,
+                          checked={data.files.every((file) =>
+                            selected.includes(file.id),
+                          )}
+                          ref={(node) => {
+                            if (node)
+                              node.indeterminate =
+                                selected.length > 0 &&
+                                !data.files.every((file) =>
+                                  selected.includes(file.id),
+                                );
+                          }}
+                          onChange={(event) =>
+                            setSelected(
+                              event.target.checked
+                                ? data.files.map((file) => file.id)
+                                : [],
                             )
                           }
                         />
-                        <Tooltip label={`Open ${f.displayName}`}>
-                          <button
-                            className="file-preview"
-                            style={{ border: 0, width: '100%', padding: 0 }}
-                            onClick={(e) => {
-                              if (e.metaKey || e.ctrlKey || e.shiftKey)
-                                select(f, i, e);
-                              else if (!trash) open(f);
-                            }}
-                            aria-label={`Open ${f.displayName}`}
+                        Select this page
+                      </label>
+                      <span>
+                        {(data.page - 1) * data.limit + 1}-
+                        {Math.min(data.page * data.limit, data.count)} of{' '}
+                        {data.count} files
+                      </span>
+                      <span className="selection-keyboard-hint">
+                        Ctrl/Cmd+A to select | Esc to clear
+                      </span>
+                    </div>
+                  ) : null}
+                  {isPending ? (
+                    <div className="file-grid">
+                      {[1, 2, 3, 4].map((n) => (
+                        <div
+                          className="skeleton"
+                          style={{ height: 225 }}
+                          key={n}
+                        />
+                      ))}
+                    </div>
+                  ) : data?.files.length ? (
+                    view === 'grid' ? (
+                      <div className="file-grid">
+                        {data.files.map((f, i) => (
+                          <motion.article
+                            initial={{ opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className={`card file-card ${selected.includes(f.id) ? 'selected' : ''}`}
+                            key={f.id}
                           >
-                            {!trash &&
-                            isGalleryVideo(f.originalFilename, f.mimeType) ? (
-                              <VideoThumbnail file={f} />
-                            ) : f.hasThumbnail && !trash ? (
-                              <img
-                                loading="lazy"
-                                alt={f.displayName}
-                                src={thumbnailUrl(f)}
-                              />
-                            ) : (
+                            <Input
+                              type="checkbox"
+                              className="file-check"
+                              aria-label={`Select ${f.displayName}`}
+                              checked={selected.includes(f.id)}
+                              onChange={(e) =>
+                                select(
+                                  f,
+                                  i,
+                                  e.nativeEvent instanceof MouseEvent
+                                    ? e.nativeEvent
+                                    : undefined,
+                                )
+                              }
+                            />
+                            <Tooltip label={`Open ${f.displayName}`}>
+                              <button
+                                className="file-preview"
+                                style={{ border: 0, width: '100%', padding: 0 }}
+                                onClick={(e) => {
+                                  if (e.metaKey || e.ctrlKey || e.shiftKey)
+                                    select(f, i, e);
+                                  else if (!trash) open(f);
+                                }}
+                                aria-label={`Open ${f.displayName}`}
+                              >
+                                {!trash &&
+                                isGalleryVideo(
+                                  f.originalFilename,
+                                  f.mimeType,
+                                ) ? (
+                                  <VideoThumbnail file={f} />
+                                ) : f.hasThumbnail && !trash ? (
+                                  <img
+                                    loading="lazy"
+                                    alt={f.displayName}
+                                    src={thumbnailUrl(f)}
+                                  />
+                                ) : (
+                                  <div
+                                    style={{
+                                      color:
+                                        f.mimeType === 'application/pdf'
+                                          ? '#e38579'
+                                          : '#7aa4d5',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      gap: 10,
+                                    }}
+                                  >
+                                    {f.mimeType === 'application/pdf' ? (
+                                      <FileText size={49} strokeWidth={1} />
+                                    ) : f.mimeType.startsWith('image/') ? (
+                                      <ImageIcon size={49} strokeWidth={1} />
+                                    ) : (
+                                      <FileText size={49} strokeWidth={1} />
+                                    )}
+                                    <span
+                                      style={{
+                                        fontSize:
+                                          'max(9px, calc(11px * var(--vault-font-scale, 1)))',
+                                        fontWeight: 700,
+                                        letterSpacing: 2,
+                                      }}
+                                    >
+                                      {f.mimeType === 'application/pdf'
+                                        ? trash &&
+                                          f.processingStatus === 'deleting'
+                                          ? 'DELETING'
+                                          : 'PDF DOCUMENT'
+                                        : f.processingStatus === 'pending'
+                                          ? 'PREVIEW PENDING'
+                                          : typeLabel(
+                                              extensionOf(f.displayName),
+                                              f.mimeType,
+                                            )}
+                                    </span>
+                                  </div>
+                                )}
+                              </button>
+                            </Tooltip>
+                            {!trash && (
+                              <div className="file-quick-actions">
+                                <Tooltip
+                                  label={
+                                    f.starredAt ? 'Remove star' : 'Star file'
+                                  }
+                                >
+                                  <button
+                                    type="button"
+                                    className={`icon-btn quick-star ${f.starredAt ? 'is-starred' : ''}`}
+                                    aria-label={
+                                      f.starredAt ? 'Remove star' : 'Star file'
+                                    }
+                                    onClick={() =>
+                                      void bulk(
+                                        f.starredAt ? 'unstar' : 'star',
+                                        [f.id],
+                                      )
+                                    }
+                                  >
+                                    <Star
+                                      size={15}
+                                      fill={
+                                        f.starredAt ? 'currentColor' : 'none'
+                                      }
+                                    />
+                                  </button>
+                                </Tooltip>
+                                <Tooltip label="File details">
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    aria-label="File details"
+                                    onClick={() =>
+                                      openAction({ type: 'details', file: f })
+                                    }
+                                  >
+                                    <Info size={15} />
+                                  </button>
+                                </Tooltip>
+                              </div>
+                            )}
+                            {Boolean(f.activeShareCount) && !trash && (
+                              <Tooltip label="Manage shared access">
+                                <button
+                                  type="button"
+                                  className="file-shared-indicator"
+                                  aria-label="Manage shared access"
+                                  onClick={() =>
+                                    openAction({
+                                      type: 'sharing-details',
+                                      file: f,
+                                    })
+                                  }
+                                >
+                                  <Link2 size={11} />
+                                  Shared
+                                </button>
+                              </Tooltip>
+                            )}
+                            <div className="file-meta">
                               <div
                                 style={{
-                                  color:
-                                    f.mimeType === 'application/pdf'
-                                      ? '#e38579'
-                                      : '#7aa4d5',
                                   display: 'flex',
-                                  flexDirection: 'column',
+                                  gap: 7,
                                   alignItems: 'center',
-                                  gap: 10,
                                 }}
                               >
                                 {f.mimeType === 'application/pdf' ? (
-                                  <FileText size={49} strokeWidth={1} />
+                                  <FileText size={14} color="#e38579" />
                                 ) : f.mimeType.startsWith('image/') ? (
-                                  <ImageIcon size={49} strokeWidth={1} />
+                                  <ImageIcon size={14} color="#7aa4d5" />
                                 ) : (
-                                  <FileText size={49} strokeWidth={1} />
+                                  <FileText size={14} color="#7aa4d5" />
                                 )}
-                                <span
-                                  style={{
-                                    fontSize:
-                                      'max(9px, calc(11px * var(--vault-font-scale, 1)))',
-                                    fontWeight: 700,
-                                    letterSpacing: 2,
-                                  }}
-                                >
-                                  {f.mimeType === 'application/pdf'
-                                    ? trash && f.processingStatus === 'deleting'
-                                      ? 'DELETING'
-                                      : 'PDF DOCUMENT'
-                                    : f.processingStatus === 'pending'
-                                      ? 'PREVIEW PENDING'
-                                      : typeLabel(
-                                          extensionOf(f.displayName),
-                                          f.mimeType,
-                                        )}
-                                </span>
-                              </div>
-                            )}
-                          </button>
-                        </Tooltip>
-                        {!trash && (
-                          <div className="file-quick-actions">
-                            <Tooltip
-                              label={f.starredAt ? 'Remove star' : 'Star file'}
-                            >
-                              <button
-                                type="button"
-                                className={`icon-btn quick-star ${f.starredAt ? 'is-starred' : ''}`}
-                                aria-label={
-                                  f.starredAt ? 'Remove star' : 'Star file'
-                                }
-                                onClick={() =>
-                                  void bulk(f.starredAt ? 'unstar' : 'star', [
-                                    f.id,
-                                  ])
-                                }
-                              >
-                                <Star
-                                  size={15}
-                                  fill={f.starredAt ? 'currentColor' : 'none'}
-                                />
-                              </button>
-                            </Tooltip>
-                            <Tooltip label="File details">
-                              <button
-                                type="button"
-                                className="icon-btn"
-                                aria-label="File details"
-                                onClick={() =>
-                                  openAction({ type: 'details', file: f })
-                                }
-                              >
-                                <Info size={15} />
-                              </button>
-                            </Tooltip>
-                          </div>
-                        )}
-                        {Boolean(f.activeShareCount) && !trash && (
-                          <Tooltip label="Manage shared access">
-                            <button
-                              type="button"
-                              className="file-shared-indicator"
-                              aria-label="Manage shared access"
-                              onClick={() =>
-                                openAction({ type: 'sharing-details', file: f })
-                              }
-                            >
-                              <Link2 size={11} />
-                              Shared
-                            </button>
-                          </Tooltip>
-                        )}
-                        <div className="file-meta">
-                          <div
-                            style={{
-                              display: 'flex',
-                              gap: 7,
-                              alignItems: 'center',
-                            }}
-                          >
-                            {f.mimeType === 'application/pdf' ? (
-                              <FileText size={14} color="#e38579" />
-                            ) : f.mimeType.startsWith('image/') ? (
-                              <ImageIcon size={14} color="#7aa4d5" />
-                            ) : (
-                              <FileText size={14} color="#7aa4d5" />
-                            )}
-                            <EditableFileName
-                              file={f}
-                              query={params.get('q') ?? ''}
-                              disabled={trash}
-                              onRename={renameFileInline}
-                            />
-                            {f.starredAt && (
-                              <Star size={12} color="#eab308" fill="#eab308" />
-                            )}
-                            {fileMenu(f)}
-                          </div>
-                          <div className="file-subtitle">
-                            {f.externalMedia
-                              ? 'External link'
-                              : bytes(f.sizeBytes)}
-                            <span style={{ margin: '0 6px' }}>·</span>
-                            {pathname === '/recent'
-                              ? f.lastAccessedAt
-                                ? 'Opened '
-                                : 'Uploaded '
-                              : ''}
-                            {date(
-                              trash
-                                ? f.deletedAt
-                                : pathname === '/recent'
-                                  ? (f.lastAccessedAt ?? f.createdAt)
-                                  : f.createdAt,
-                            )}
-                          </div>
-                          {trash && f.deletedAt && (
-                            <div className="file-subtitle">
-                              {f.processingStatus === 'deleting'
-                                ? 'Permanent deletion in progress'
-                                : `Auto-deletes ${date(trashDeletionDate(f.deletedAt, data.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS))}`}
-                            </div>
-                          )}
-                        </div>
-                      </motion.article>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="card table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th aria-label="Selection" />
-                          <th>Name</th>
-                          <th>Size</th>
-                          <th>{trash ? 'Deleted' : 'Uploaded'}</th>
-                          <th>Status</th>
-                          <th aria-label="Actions" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.files.map((f, i) => (
-                          <tr key={f.id}>
-                            <td>
-                              <Input
-                                type="checkbox"
-                                aria-label={`Select ${f.displayName}`}
-                                checked={selected.includes(f.id)}
-                                onChange={() => select(f, i)}
-                              />
-                            </td>
-                            <td>
-                              <div className="file-list-name">
-                                <button
-                                  type="button"
-                                  className="icon-btn"
-                                  disabled={trash}
-                                  aria-label={'Open ' + f.displayName}
-                                  title="Open file"
-                                  onClick={() => open(f)}
-                                >
-                                  {f.mimeType.startsWith('image/') ? (
-                                    <ImageIcon size={21} color="#7aa4d5" />
-                                  ) : (
-                                    <FileText
-                                      size={21}
-                                      color={
-                                        f.mimeType === 'application/pdf'
-                                          ? '#e38579'
-                                          : '#7aa4d5'
-                                      }
-                                    />
-                                  )}
-                                </button>
                                 <EditableFileName
                                   file={f}
                                   query={params.get('q') ?? ''}
@@ -2155,31 +2200,31 @@ export function Workspace() {
                                 />
                                 {f.starredAt && (
                                   <Star
-                                    size={11}
-                                    fill="#eab308"
+                                    size={12}
                                     color="#eab308"
+                                    fill="#eab308"
                                   />
                                 )}
+                                {fileMenu(f)}
                               </div>
-                            </td>
-                            <td className="muted">
-                              {f.externalMedia
-                                ? 'External link'
-                                : bytes(f.sizeBytes)}
-                            </td>
-                            <td className="muted">
-                              {pathname === '/recent'
-                                ? f.lastAccessedAt
-                                  ? 'Opened '
-                                  : 'Uploaded '
-                                : ''}
-                              {date(
-                                trash
-                                  ? f.deletedAt
-                                  : pathname === '/recent'
-                                    ? (f.lastAccessedAt ?? f.createdAt)
-                                    : f.createdAt,
-                              )}
+                              <div className="file-subtitle">
+                                {f.externalMedia
+                                  ? 'External link'
+                                  : bytes(f.sizeBytes)}
+                                <span style={{ margin: '0 6px' }}>·</span>
+                                {pathname === '/recent'
+                                  ? f.lastAccessedAt
+                                    ? 'Opened '
+                                    : 'Uploaded '
+                                  : ''}
+                                {date(
+                                  trash
+                                    ? f.deletedAt
+                                    : pathname === '/recent'
+                                      ? (f.lastAccessedAt ?? f.createdAt)
+                                      : f.createdAt,
+                                )}
+                              </div>
                               {trash && f.deletedAt && (
                                 <div className="file-subtitle">
                                   {f.processingStatus === 'deleting'
@@ -2187,107 +2232,202 @@ export function Workspace() {
                                     : `Auto-deletes ${date(trashDeletionDate(f.deletedAt, data.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS))}`}
                                 </div>
                               )}
-                            </td>
-                            <td>
-                              <span className="badge">
-                                {f.processingStatus.replaceAll('_', ' ')}
-                              </span>
-                            </td>
-                            <td>{fileMenu(f)}</td>
-                          </tr>
+                            </div>
+                          </motion.article>
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              ) : (
-                !loadError && (
-                  <div className="card empty">
-                    <div
-                      style={{
-                        width: 64,
-                        height: 64,
-                        borderRadius: 17,
-                        background: 'var(--soft)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        margin: '0 auto 19px',
-                      }}
-                    >
-                      {trash ? (
-                        <Trash2 size={29} />
-                      ) : params.get('q') ? (
-                        <Search size={29} />
-                      ) : (
-                        <FilesEmpty />
-                      )}
+                      </div>
+                    ) : (
+                      <div className="card table-wrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th aria-label="Selection" />
+                              <th>Name</th>
+                              <th>Size</th>
+                              <th>{trash ? 'Deleted' : 'Uploaded'}</th>
+                              <th>Status</th>
+                              <th aria-label="Actions" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {data.files.map((f, i) => (
+                              <tr key={f.id}>
+                                <td>
+                                  <Input
+                                    type="checkbox"
+                                    aria-label={`Select ${f.displayName}`}
+                                    checked={selected.includes(f.id)}
+                                    onChange={() => select(f, i)}
+                                  />
+                                </td>
+                                <td>
+                                  <div className="file-list-name">
+                                    <button
+                                      type="button"
+                                      className="icon-btn"
+                                      disabled={trash}
+                                      aria-label={'Open ' + f.displayName}
+                                      title="Open file"
+                                      onClick={() => open(f)}
+                                    >
+                                      {f.mimeType.startsWith('image/') ? (
+                                        <ImageIcon size={21} color="#7aa4d5" />
+                                      ) : (
+                                        <FileText
+                                          size={21}
+                                          color={
+                                            f.mimeType === 'application/pdf'
+                                              ? '#e38579'
+                                              : '#7aa4d5'
+                                          }
+                                        />
+                                      )}
+                                    </button>
+                                    <EditableFileName
+                                      file={f}
+                                      query={params.get('q') ?? ''}
+                                      disabled={trash}
+                                      onRename={renameFileInline}
+                                    />
+                                    {f.starredAt && (
+                                      <Star
+                                        size={11}
+                                        fill="#eab308"
+                                        color="#eab308"
+                                      />
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="muted">
+                                  {f.externalMedia
+                                    ? 'External link'
+                                    : bytes(f.sizeBytes)}
+                                </td>
+                                <td className="muted">
+                                  {pathname === '/recent'
+                                    ? f.lastAccessedAt
+                                      ? 'Opened '
+                                      : 'Uploaded '
+                                    : ''}
+                                  {date(
+                                    trash
+                                      ? f.deletedAt
+                                      : pathname === '/recent'
+                                        ? (f.lastAccessedAt ?? f.createdAt)
+                                        : f.createdAt,
+                                  )}
+                                  {trash && f.deletedAt && (
+                                    <div className="file-subtitle">
+                                      {f.processingStatus === 'deleting'
+                                        ? 'Permanent deletion in progress'
+                                        : `Auto-deletes ${date(trashDeletionDate(f.deletedAt, data.cleanup?.retentionDays ?? DEFAULT_TRASH_RETENTION_DAYS))}`}
+                                    </div>
+                                  )}
+                                </td>
+                                <td>
+                                  <span className="badge">
+                                    {f.processingStatus.replaceAll('_', ' ')}
+                                  </span>
+                                </td>
+                                <td>{fileMenu(f)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  ) : (
+                    !loadError && (
+                      <div className="card empty">
+                        <div
+                          style={{
+                            width: 64,
+                            height: 64,
+                            borderRadius: 17,
+                            background: 'var(--soft)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            margin: '0 auto 19px',
+                          }}
+                        >
+                          {trash ? (
+                            <Trash2 size={29} />
+                          ) : params.get('q') ? (
+                            <Search size={29} />
+                          ) : (
+                            <FilesEmpty />
+                          )}
+                        </div>
+                        <h3>
+                          {trash
+                            ? 'Nothing in the trash'
+                            : hasActiveFilters
+                              ? 'No files match your filters'
+                              : pathname === '/starred'
+                                ? 'Keep your favorites close'
+                                : 'Your next favorite thing belongs here'}
+                        </h3>
+                        <p>
+                          {trash
+                            ? 'Deleted files will stay here until you restore or permanently delete them.'
+                            : hasActiveFilters
+                              ? 'Remove a filter above or try a different search.'
+                              : pathname === '/starred'
+                                ? 'Star a file to find it here whenever you need it.'
+                                : 'Upload images and PDFs to start building your private space.'}
+                        </p>
+                        {!trash &&
+                          !hasActiveFilters &&
+                          pathname !== '/starred' && (
+                            <button
+                              className="btn primary"
+                              onClick={() => pick(folderId)}
+                            >
+                              <Upload size={15} />
+                              Upload your first file
+                            </button>
+                          )}
+                      </div>
+                    )
+                  )}
+                  {!overview && data && data.count > data.limit && (
+                    <div className="pagination">
+                      <span>
+                        Page {data.page} of {Math.ceil(data.count / data.limit)}{' '}
+                        · {data.count} results
+                      </span>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          className="btn"
+                          disabled={data.page <= 1}
+                          onClick={() => {
+                            const next = new URLSearchParams(params.toString());
+                            next.set('page', String(data.page - 1));
+                            router.push(`${pathname}?${next}`);
+                            setSelected([]);
+                          }}
+                        >
+                          <ChevronLeft size={15} />
+                          Previous
+                        </button>
+                        <button
+                          className="btn"
+                          disabled={data.page * data.limit >= data.count}
+                          onClick={() => {
+                            const next = new URLSearchParams(params.toString());
+                            next.set('page', String(data.page + 1));
+                            router.push(`${pathname}?${next}`);
+                            setSelected([]);
+                          }}
+                        >
+                          Next
+                          <ChevronRight size={15} />
+                        </button>
+                      </div>
                     </div>
-                    <h3>
-                      {trash
-                        ? 'Nothing in the trash'
-                        : hasActiveFilters
-                          ? 'No files match your filters'
-                          : pathname === '/starred'
-                            ? 'Keep your favorites close'
-                            : 'Your next favorite thing belongs here'}
-                    </h3>
-                    <p>
-                      {trash
-                        ? 'Deleted files will stay here until you restore or permanently delete them.'
-                        : hasActiveFilters
-                          ? 'Remove a filter above or try a different search.'
-                          : pathname === '/starred'
-                            ? 'Star a file to find it here whenever you need it.'
-                            : 'Upload images and PDFs to start building your private space.'}
-                    </p>
-                    {!trash && !hasActiveFilters && pathname !== '/starred' && (
-                      <button
-                        className="btn primary"
-                        onClick={() => pick(folderId)}
-                      >
-                        <Upload size={15} />
-                        Upload your first file
-                      </button>
-                    )}
-                  </div>
-                )
-              )}
-              {!overview && data && data.count > data.limit && (
-                <div className="pagination">
-                  <span>
-                    Page {data.page} of {Math.ceil(data.count / data.limit)} ·{' '}
-                    {data.count} results
-                  </span>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      className="btn"
-                      disabled={data.page <= 1}
-                      onClick={() => {
-                        const next = new URLSearchParams(params.toString());
-                        next.set('page', String(data.page - 1));
-                        router.push(`${pathname}?${next}`);
-                        setSelected([]);
-                      }}
-                    >
-                      <ChevronLeft size={15} />
-                      Previous
-                    </button>
-                    <button
-                      className="btn"
-                      disabled={data.page * data.limit >= data.count}
-                      onClick={() => {
-                        const next = new URLSearchParams(params.toString());
-                        next.set('page', String(data.page + 1));
-                        router.push(`${pathname}?${next}`);
-                        setSelected([]);
-                      }}
-                    >
-                      Next
-                      <ChevronRight size={15} />
-                    </button>
-                  </div>
-                </div>
+                  )}
+                </>
               )}
               {overview && (
                 <div className={`dropzone ${drag ? 'drag' : ''}`}>

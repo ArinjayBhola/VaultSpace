@@ -1689,6 +1689,10 @@ body {
   gap: 8px;
   margin-bottom: 20px;
 }
+.folder-page-actions {
+  align-self: center;
+  flex-shrink: 0;
+}
 .file-workspace .page-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

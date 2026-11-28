@@ -1,6 +1,21 @@
 .gallery-page {
   padding: 8px 0 24px;
 }
+.gallery-embedded {
+  padding-top: 0;
+}
+.gallery-embedded .gallery-filters {
+  gap: 8px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+}
+.gallery-subfolder-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .gallery-heading {
   display: flex;
   align-items: flex-end;

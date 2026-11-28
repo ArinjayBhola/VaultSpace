@@ -24,6 +24,20 @@ export function galleryMediaSQL() {
 }
 
 // Privacy depends on the folder tree, never on whether this session unlocked it.
-export function galleryVisibilitySQL() {
-  return fileDiscoverySQL();
+export function galleryVisibilitySQL(
+  ownerId: string,
+  folderId?: string,
+  includeSubfolders = false,
+) {
+  if (!folderId || !includeSubfolders) return fileDiscoverySQL(folderId);
+  // A private child remains private even when unlocked. Open it directly to
+  // browse its media; ordinary children inherit the selected folder's scope.
+  return sql`${files.folderId} in (
+    with recursive tree as (
+      select id from folders where id=${folderId}::uuid and owner_id=${ownerId} and deleted_at is null
+      union all
+      select f.id from folders f join tree t on f.parent_id=t.id
+      where f.owner_id=${ownerId} and f.deleted_at is null and f.password_hash is null
+    ) select id from tree
+  )`;
 }

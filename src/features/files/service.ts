@@ -92,14 +92,21 @@ export async function listFiles(
   if (input.folder) await assertFolderAccess(ownerId, input.folder);
   const conditions: SQL[] = [
     fileAccessSQL(access.sessionId),
-    fileDiscoverySQL(input.view === 'gallery' ? undefined : input.folder),
+    input.view === 'gallery'
+      ? galleryVisibilitySQL(
+          ownerId,
+          input.folder,
+          input.includeSubfolders === 'true',
+        )
+      : fileDiscoverySQL(input.folder),
     eq(files.ownerId, ownerId),
     eq(files.uploadStatus, 'complete'),
     input.view === 'trash'
       ? isNotNull(files.deletedAt)
       : isNull(files.deletedAt),
   ];
-  if (input.folder) conditions.push(eq(files.folderId, input.folder));
+  if (input.folder && input.view !== 'gallery')
+    conditions.push(eq(files.folderId, input.folder));
   else if (input.view === 'root') conditions.push(isNull(files.folderId));
   if (input.excludeFolder)
     conditions.push(
@@ -110,8 +117,7 @@ export async function listFiles(
   if (input.starred === 'false') conditions.push(isNull(files.starredAt));
   if (input.view === 'documents')
     conditions.push(eq(files.mimeType, 'application/pdf'));
-  if (input.view === 'gallery')
-    conditions.push(galleryMediaSQL(), galleryVisibilitySQL());
+  if (input.view === 'gallery') conditions.push(galleryMediaSQL());
   if (input.type.length)
     conditions.push(
       sql`(${or(...input.type.map((type) => (type === 'pdf' ? eq(files.mimeType, 'application/pdf') : type === 'images' ? sql`${files.mimeType} like 'image/%'` : type.startsWith('mime:') ? eq(files.mimeType, type.slice(5)) : eq(files.extension, type))))})`,
