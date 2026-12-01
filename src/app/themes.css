@@ -268,9 +268,9 @@ input[type='checkbox'] {
 
 .palette-options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
-  max-width: 520px;
+  width: 100%;
   margin-top: 16px;
 }
 .palette-option {
@@ -382,10 +382,4 @@ input[type='checkbox'] {
   color: var(--muted);
   font-size: max(9px, calc(11px * var(--vault-font-scale, 1)));
   line-height: 1.5;
-}
-@media (max-width: 420px) {
-  .palette-options {
-    grid-template-columns: 1fr;
-    max-width: 280px;
-  }
 }
