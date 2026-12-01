@@ -2085,7 +2085,9 @@ export function Workspace() {
                                   f.mimeType,
                                 ) ? (
                                   <VideoThumbnail file={f} />
-                                ) : f.hasThumbnail && !trash ? (
+                                ) : !trash &&
+                                  (f.hasThumbnail ||
+                                    f.externalMedia?.kind === 'image') ? (
                                   <img
                                     loading="lazy"
                                     alt={f.displayName}
