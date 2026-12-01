@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { safeInline } from '@/lib/file-types';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
@@ -23,7 +24,7 @@ import {
   privateContentHeaders,
 } from '@/lib/private-cache';
 type Context = { params: Promise<{ token: string }> };
-export async function POST(request: Request, context: Context) {
+async function cloudPOST(request: Request, context: Context) {
   return respond(async () => {
     originGuard(request);
     const { token } = await context.params;
@@ -64,7 +65,7 @@ export async function POST(request: Request, context: Context) {
     };
   });
 }
-export async function GET(request: Request, context: Context) {
+async function cloudGET(request: Request, context: Context) {
   try {
     const row = await resolveShare((await context.params).token);
     const value = (await cookies()).get(`share_${row.share.id}`)?.value;
@@ -133,4 +134,12 @@ export async function GET(request: Request, context: Context) {
       throw e;
     });
   }
+}
+
+export async function POST(request: Request, context: Context) {
+  return backendRoute(request, () => cloudPOST(request, context));
+}
+
+export async function GET(request: Request, context: Context) {
+  return backendRoute(request, () => cloudGET(request, context));
 }

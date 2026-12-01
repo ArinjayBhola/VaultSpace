@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { z } from 'zod';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
@@ -20,13 +21,13 @@ const inputSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('delete'), id }),
 ]);
 
-export async function GET() {
+async function cloudGET() {
   return respond(async () => {
     const user = await owner();
     return { providers: await listMediaProviders(user.id) };
   });
 }
-export async function POST(request: Request) {
+async function cloudPOST(request: Request) {
   return respond(async () => {
     originGuard(request);
     const user = await owner();
@@ -121,4 +122,12 @@ export async function POST(request: Request) {
     }
     return { providers: await listMediaProviders(user.id) };
   });
+}
+
+export async function GET(request: Request) {
+  return backendRoute(request, () => cloudGET());
+}
+
+export async function POST(request: Request) {
+  return backendRoute(request, () => cloudPOST(request));
 }

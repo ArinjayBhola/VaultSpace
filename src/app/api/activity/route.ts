@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { activityDiscoverySQL } from '@/features/files/discovery-query';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -6,7 +7,7 @@ import { activityEvents, files } from '@/db/schema';
 import { owner } from '@/lib/auth';
 import { respond, originGuard, readJSON } from '@/lib/api';
 
-export async function GET(request: Request) {
+async function cloudGET(request: Request) {
   return respond(async () => {
     const user = await owner();
     const accessible = activityDiscoverySQL(user.id);
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
   });
 }
 
-export async function POST(request: Request) {
+async function cloudPOST(request: Request) {
   return respond(async () => {
     originGuard(request);
     const user = await owner();
@@ -67,4 +68,12 @@ export async function POST(request: Request) {
     `);
     return { success: true, deletedCount: result.rows[0].deletedCount };
   });
+}
+
+export async function GET(request: Request) {
+  return backendRoute(request, () => cloudGET(request));
+}
+
+export async function POST(request: Request) {
+  return backendRoute(request, () => cloudPOST(request));
 }

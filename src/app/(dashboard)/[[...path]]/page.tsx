@@ -10,6 +10,7 @@ import { workspaceData } from '@/features/files/workspace-query';
 import { notFound } from 'next/navigation';
 import { Workspace } from '@/components/files/workspace';
 import { QUERY_STALE_TIME } from '@/lib/cache-policy';
+import { isWorkspacePath } from '@/lib/app-routes';
 export default async function WorkspacePage({
   params,
   searchParams,
@@ -18,25 +19,7 @@ export default async function WorkspacePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const path = (await params).path ?? [];
-  const valid = [
-    'files',
-    'collections',
-    'recent',
-    'starred',
-    'search',
-    'documents',
-    'trash',
-    'shared',
-    'analytics',
-    'activity',
-    'settings',
-  ];
-  if (
-    path.length > 2 ||
-    (path.length === 1 && !valid.includes(path[0])) ||
-    (path.length === 2 && !['folders', 'collections'].includes(path[0]))
-  )
-    notFound();
+  if (!isWorkspacePath(path)) notFound();
   const pathname = '/' + path.join('/');
   if (['/settings', '/shared', '/analytics', '/activity'].includes(pathname))
     return <Workspace key={path.join('/')} />;

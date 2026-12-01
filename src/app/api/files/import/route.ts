@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '@/db';
@@ -35,7 +36,7 @@ const inputSchema = z.object({
   allowUnverifiedDirectMedia: z.boolean().default(false),
 });
 
-export async function POST(request: Request) {
+async function cloudPOST(request: Request) {
   return respond(async () => {
     originGuard(request);
     const user = await owner();
@@ -88,4 +89,8 @@ export async function POST(request: Request) {
     });
     return { success: true, fileId, kind: linked.externalMedia.kind };
   });
+}
+
+export async function POST(request: Request) {
+  return backendRoute(request, () => cloudPOST(request));
 }

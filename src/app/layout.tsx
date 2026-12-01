@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Providers } from '@/components/providers';
 import './globals.css';
 import './design.css';
+import './themes.css';
+import { themePaletteScript } from '@/lib/themes';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/manrope';
@@ -27,6 +29,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themePaletteScript }} />
+      </head>
       <body>
         <Providers>{children}</Providers>
       </body>

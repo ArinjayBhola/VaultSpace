@@ -75,8 +75,8 @@ export function FileWorkspace({ id }: { id: string }) {
         </div>
         <div className="file-page-actions">
           <SourceLink url={file.sourceUrl} />
-          <FileMetadataEditor key={file.id} file={file} />
-          <FileManagementActions key={file.id} file={file} />
+          <FileMetadataEditor key={`metadata-${file.id}`} file={file} />
+          <FileManagementActions key={`actions-${file.id}`} file={file} />
           {!linked && (
             <a className="btn primary" href={'/api/files/' + id + '/download'}>
               <Download size={16} /> Download

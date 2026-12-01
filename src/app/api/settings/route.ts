@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
@@ -10,7 +11,7 @@ import {
   MAX_TRASH_RETENTION_DAYS,
   trashRetentionDays,
 } from '@/lib/trash-retention';
-export async function GET() {
+async function cloudGET() {
   return respond(async () => {
     const user = await owner();
     const [prefs] = await db()
@@ -41,7 +42,7 @@ const schema = z.object({
     z.number().int().min(1).max(MAX_TRASH_RETENTION_DAYS),
   ),
 });
-export async function POST(request: Request) {
+async function cloudPOST(request: Request) {
   return respond(async () => {
     originGuard(request);
     const user = await owner();
@@ -58,4 +59,12 @@ export async function POST(request: Request) {
     });
     return { success: true };
   });
+}
+
+export async function GET(request: Request) {
+  return backendRoute(request, () => cloudGET());
+}
+
+export async function POST(request: Request) {
+  return backendRoute(request, () => cloudPOST(request));
 }

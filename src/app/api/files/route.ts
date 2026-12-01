@@ -1,9 +1,10 @@
+import { backendRoute } from '@/runtime/backend-route';
+import { fileMutation as mutation } from '@/persistence/contracts/file-mutation';
 import { hashPassword } from 'better-auth/crypto';
 import { assertFolderAccess } from '@/lib/folder-access';
 import { splitFileName } from '@/lib/file-name';
 import { workspaceData } from '@/features/files/workspace-query';
 import { vaultWriteLock } from '@/db/lock';
-import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db';
 import {
@@ -15,7 +16,7 @@ import {
 } from '@/db/schema';
 import { owner, ApiError } from '@/lib/auth';
 import { respond, originGuard, readJSON } from '@/lib/api';
-import { searchFilters, id, name } from '@/lib/validation';
+import { searchFilters } from '@/lib/validation';
 import {
   mutateFiles,
   folderMutation,
@@ -24,7 +25,7 @@ import {
 } from '@/features/files/service';
 import { emptyTrash } from '@/lib/trash';
 import { invalidatePrivateBrowserCache } from '@/lib/private-cache';
-export async function GET(request: Request) {
+async function cloudGET(request: Request) {
   return respond(async () => {
     const user = await owner();
     const params = new URL(request.url).searchParams;
@@ -35,64 +36,7 @@ export async function GET(request: Request) {
     return workspaceData(user.id, query);
   });
 }
-const mutation = z.discriminatedUnion('operation', [
-  z.object({ operation: z.literal('empty-trash') }),
-  z.object({ operation: z.literal('folder-delete'), id }),
-  z.object({
-    operation: z.literal('bulk'),
-    ids: z.array(id).min(1).max(100),
-    action: z.enum([
-      'star',
-      'unstar',
-      'trash',
-      'restore',
-      'move',
-      'delete',
-      'reprocess',
-    ]),
-    folderId: id.nullable().optional(),
-    unfiledOnly: z.boolean().default(false),
-  }),
-  z.object({
-    operation: z.literal('rename'),
-    id,
-    name,
-    description: z.string().max(10000).optional(),
-  }),
-  z.object({
-    operation: z.literal('folder-create'),
-    password: z.string().min(8).max(128).optional(),
-    name,
-    parentId: id.nullable().default(null),
-    description: z.string().max(2000).default(''),
-  }),
-  z.object({
-    operation: z.literal('folder-action'),
-    id,
-    action: z.enum(['rename', 'move', 'trash', 'restore']),
-    name: name.optional(),
-    parentId: id.nullable().optional(),
-  }),
-  z.object({
-    operation: z.literal('collection-create'),
-    name,
-    description: z.string().max(2000).default(''),
-  }),
-  z.object({
-    operation: z.literal('collection-update'),
-    id,
-    name,
-    description: z.string().max(2000).default(''),
-  }),
-  z.object({ operation: z.literal('collection-delete'), id }),
-  z.object({
-    operation: z.literal('collection-membership'),
-    collectionId: id,
-    ids: z.array(id).min(1).max(100),
-    remove: z.boolean().default(false),
-  }),
-]);
-export async function POST(request: Request) {
+async function cloudPOST(request: Request) {
   let invalidateContent = false;
   const response = await respond(async () => {
     originGuard(request);
@@ -291,4 +235,12 @@ export async function POST(request: Request) {
     return { success: true };
   });
   return invalidateContent ? invalidatePrivateBrowserCache(response) : response;
+}
+
+export async function GET(request: Request) {
+  return backendRoute(request, () => cloudGET(request));
+}
+
+export async function POST(request: Request) {
+  return backendRoute(request, () => cloudPOST(request));
 }

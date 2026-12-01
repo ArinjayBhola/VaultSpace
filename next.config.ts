@@ -1,10 +1,29 @@
 import type { NextConfig } from 'next';
+import { cloudDeployment } from './src/runtime/mode';
 const config: NextConfig = {
   logging: { incomingRequests: { ignore: [/\/api\/public\//, /\/s\//] } },
-  serverExternalPackages: ['sharp', 'pdfjs-dist', '@napi-rs/canvas'],
+  serverExternalPackages: [
+    'sharp',
+    'pdfjs-dist',
+    '@napi-rs/canvas',
+    '@signalapp/sqlcipher',
+  ],
+  outputFileTracingExcludes: cloudDeployment()
+    ? {
+        '/*': [
+          './node_modules/@signalapp/sqlcipher*',
+          './node_modules/@signalapp/sqlcipher*/**/*',
+        ],
+      }
+    : undefined,
   // PDF.js loads its server worker and rendering assets dynamically. They are
   // otherwise absent from the serverless function's dependency trace.
   outputFileTracingIncludes: {
+    '/api/vault': cloudDeployment()
+      ? []
+      : [
+          `./node_modules/@signalapp/sqlcipher/prebuilds/${process.platform}-${process.arch}/**/*`,
+        ],
     '/api/operations': [
       './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
       './node_modules/pdfjs-dist/standard_fonts/**/*',

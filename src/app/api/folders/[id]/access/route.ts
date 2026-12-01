@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { and, eq, sql } from 'drizzle-orm';
 import { verifyPassword } from 'better-auth/crypto';
 import { z } from 'zod';
@@ -16,7 +17,7 @@ const inputSchema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('lock') }),
 ]);
-export async function POST(
+async function cloudPOST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -82,4 +83,11 @@ export async function POST(
     return { success: true, expiresAt };
   });
   return invalidatePrivateBrowserCache(response);
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return backendRoute(request, () => cloudPOST(request, context));
 }

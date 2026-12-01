@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { safeInline } from '@/lib/file-types';
 import {
   contentETag,
@@ -16,7 +17,7 @@ import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 import { linkedVideoPage } from '@/lib/linked-video-page';
 import { externalLinkResponse } from '@/lib/external-link-response';
 export const dynamic = 'force-dynamic';
-export async function GET(
+async function cloudGET(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -105,4 +106,11 @@ export async function GET(
       throw e;
     });
   }
+}
+
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return backendRoute(request, () => cloudGET(request, context));
 }

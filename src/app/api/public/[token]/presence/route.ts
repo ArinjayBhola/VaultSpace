@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { cookies } from 'next/headers';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -11,7 +12,7 @@ import {
   validGrant,
   grant as createGrant,
 } from '@/lib/sharing';
-export async function POST(
+async function cloudPOST(
   request: Request,
   context: { params: Promise<{ token: string }> },
 ) {
@@ -109,4 +110,11 @@ export async function POST(
     });
     return { active: true };
   });
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ token: string }> },
+) {
+  return backendRoute(request, () => cloudPOST(request, context));
 }

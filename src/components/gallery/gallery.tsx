@@ -44,6 +44,7 @@ import { AddMediaLink } from '@/components/files/add-media-link';
 import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 import type { FileResponse, VaultFile } from '@/types';
 import './gallery.css';
+import { useQuickLook } from '@/components/files/quick-look';
 
 const FileDetails = dynamic(() =>
   import('@/components/files/details').then((module) => module.FileDetails),
@@ -149,6 +150,11 @@ export function Gallery({
     },
   );
   const groups = new Map<string, VaultFile[]>();
+  const { preview: quickLook } = useQuickLook(
+    files,
+    selected,
+    Boolean(dialog) || deleteMode,
+  );
   for (const file of files) {
     const day = localDateValue(file.createdAt);
     const group = groups.get(day) ?? [];
@@ -586,6 +592,7 @@ export function Gallery({
             </p>
           </div>
         )}
+      {quickLook}
       {Array.from(groups, ([day, items], groupIndex) => (
         <section
           className="gallery-day"
@@ -822,6 +829,9 @@ function GalleryTile({
   const path = `/files/${file.id}`;
   return (
     <article
+      data-file-id={file.id}
+      tabIndex={deleteMode ? -1 : 0}
+      aria-label={file.displayName}
       style={style}
       className={`gallery-tile ${video ? 'is-video' : 'is-image'} ${deleteMode ? 'is-selecting' : ''} ${selected ? 'is-selected' : ''}`}
     >

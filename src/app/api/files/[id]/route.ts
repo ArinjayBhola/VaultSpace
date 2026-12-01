@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { files } from '@/db/schema';
@@ -6,7 +7,7 @@ import { owner } from '@/lib/auth';
 import { respond } from '@/lib/api';
 import { id } from '@/lib/validation';
 
-export async function GET(
+async function cloudGET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -55,4 +56,11 @@ export async function GET(
       processingError: job?.error ?? null,
     };
   });
+}
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return backendRoute(_request, () => cloudGET(_request, context));
 }

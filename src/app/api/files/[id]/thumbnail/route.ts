@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { and, eq, isNull } from 'drizzle-orm';
 import sharp from 'sharp';
 import { z } from 'zod';
@@ -18,7 +19,7 @@ const dimensions = z.object({
   width: z.coerce.number().int().min(1).max(32768),
   height: z.coerce.number().int().min(1).max(32768),
 });
-export async function POST(
+async function cloudPOST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -128,4 +129,11 @@ export async function POST(
       return { success: true, created: true };
     });
   });
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return backendRoute(request, () => cloudPOST(request, context));
 }

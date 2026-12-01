@@ -1,13 +1,14 @@
 'use client';
 
 import { FileOperations } from '@/components/files/operations';
+import { PrivacyLock } from '@/components/privacy-lock';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useEffect, useRef, useState } from 'react';
 import { GlobalSearch } from '@/components/search/global-search';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useTheme } from 'next-themes';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   Layers3,
   PanelLeftClose,
@@ -21,16 +22,13 @@ import {
   Images,
   Link2,
   Trash2,
-  BarChart3,
   Settings2,
   ShieldCheck,
   Menu,
-  Sun,
-  Moon,
-  Monitor,
   Plus,
   ChevronRight,
-  LogOut,
+  MoreHorizontal,
+  HardDrive,
   X,
 } from 'lucide-react';
 import { useUploads } from '@/components/uploads/upload-provider';
@@ -43,14 +41,24 @@ const links = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
   { href: '/files', label: 'My files', icon: FolderClosed },
   { href: '/gallery', label: 'Gallery', icon: Images },
-  { href: '/recent', label: 'Recent', icon: Clock3 },
-  { href: '/activity', label: 'Activity', icon: Activity },
   { href: '/starred', label: 'Starred', icon: Star },
-  { href: '/documents', label: 'Documents', icon: Files },
   { href: '/collections', label: 'Collections', icon: Layers3 },
   { href: '/shared', label: 'Shared links', icon: Link2 },
-  { href: '/trash', label: 'Trash', icon: Trash2 },
 ];
+const moreLinks = [
+  { href: '/recent', label: 'Recent', icon: Clock3 },
+  { href: '/documents', label: 'Documents', icon: Files },
+  { href: '/activity', label: 'Activity', icon: Activity },
+];
+function activeLink(pathname: string, href: string) {
+  return (
+    pathname === href ||
+    (href === '/files' &&
+      (pathname.startsWith('/folders/') || pathname.startsWith('/files/'))) ||
+    (href === '/documents' && pathname.startsWith('/documents/')) ||
+    (href === '/collections' && pathname.startsWith('/collections/'))
+  );
+}
 export function Shell({
   children,
 }: {
@@ -60,7 +68,6 @@ export function Shell({
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const router = useRouter();
-  const { setTheme } = useTheme();
   const [density] = useLocalPreference('vault-density', 'comfortable');
   const [sidebarMode, setSidebarMode] = useLocalPreference(
     'vault-sidebar',
@@ -78,11 +85,12 @@ export function Shell({
     const focusable = () =>
       Array.from(
         navigation.current?.querySelectorAll<HTMLElement>(
-          'a[href],button:not([disabled])',
+          'a[href],button:not([disabled]),summary',
         ) ?? [],
       ).filter((element) => element.getClientRects().length > 0);
     focusable()[0]?.focus();
     function keydown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         setMobile(false);
@@ -127,6 +135,26 @@ export function Shell({
       setLogoutError(e instanceof Error ? e.message : 'Logout failed.');
     }
   }
+  function renderLink({ href, label, icon: Icon }: (typeof links)[number]) {
+    const active = activeLink(pathname, href);
+    return (
+      <Tooltip key={href} label={label}>
+        <Link
+          href={href}
+          aria-label={label}
+          className={`nav-link ${active ? 'active' : ''}`}
+          onClick={() => setMobile(false)}
+          aria-current={active ? 'page' : undefined}
+        >
+          <Icon size={17} />
+          <span className="sidebar-label">{label}</span>
+          {href === '/files' && data && (
+            <span className="sidebar-count">{data.totalFiles}</span>
+          )}
+        </Link>
+      </Tooltip>
+    );
+  }
   return (
     <div
       className="shell"
@@ -160,8 +188,13 @@ export function Shell({
 
             onClick={() => setMobile(false)}
           >
-            <Layers3 className="brand-symbol" strokeWidth={2.2} />
-            <span className="sidebar-label">VAULTSPACE</span>
+            <span className="sidebar-brand-icon">
+              <Layers3 className="brand-symbol" strokeWidth={1.9} />
+            </span>
+            <span className="sidebar-label sidebar-brand-copy">
+              <span>VAULTSPACE</span>
+              <small>Personal vault</small>
+            </span>
           </Link>
         </Tooltip>
         <Tooltip label="New upload">
@@ -169,11 +202,6 @@ export function Shell({
             className="btn primary sidebar-upload"
             aria-label="New upload"
 
-            style={{
-              margin: '31px 10px 0',
-              padding: '12px',
-              boxShadow: '0 3px 8px #2563eb20',
-            }}
             onClick={() =>
               pick(
                 pathname.startsWith('/folders/')
@@ -197,143 +225,111 @@ export function Shell({
             </button>
           </Tooltip>
         )}
-        <div className="nav-label">WORKSPACE</div>
-        <nav aria-label="Main navigation">
-          {links.map(({ href, label, icon: Icon }) => (
-            <Tooltip key={href} label={label}>
-              <Link
-                key={href}
-                href={href}
-                aria-label={label}
-
-                className={`nav-link ${pathname === href || (href === '/files' && pathname.startsWith('/folders/')) ? 'active' : ''}`}
-                onClick={() => setMobile(false)}
-                aria-current={
-                  pathname === href ||
-                  (href === '/files' && pathname.startsWith('/folders/'))
-                    ? 'page'
-                    : undefined
-                }
-              >
-                <Icon size={17} />
-                <span className="sidebar-label">{label}</span>
-                {href === '/files' && data && (
-                  <span
-                    className="sidebar-count"
-                    style={{
-                      marginLeft: 'auto',
-                      fontSize:
-                        'max(9px, calc(12px * var(--vault-font-scale, 1)))',
-                      color: 'var(--muted)',
-                    }}
-                  >
-                    {data.totalFiles}
+        <div className="sidebar-navigation">
+          <div className="nav-label">LIBRARY</div>
+          <nav aria-label="Main navigation">
+            {links.map(renderLink)}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  className={`nav-link sidebar-more-trigger ${moreLinks.some((link) => activeLink(pathname, link.href)) ? 'active' : ''}`}
+                  aria-label="More destinations"
+                >
+                  <MoreHorizontal size={17} />
+                  <span className="sidebar-label">
+                    {moreLinks.find((link) => activeLink(pathname, link.href))
+                      ?.label ?? 'More'}
                   </span>
-                )}
-              </Link>
-            </Tooltip>
-          ))}
-        </nav>
-        <div className="nav-label">MANAGE</div>
-        <nav aria-label="Management navigation">
-          <Tooltip label="Storage analytics">
+                  <ChevronRight
+                    className="sidebar-more-chevron sidebar-label"
+                    size={14}
+                  />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className="sidebar-more-menu"
+                  side="right"
+                  align="end"
+                  sideOffset={12}
+                  collisionPadding={12}
+                >
+                  <DropdownMenu.Label className="sidebar-more-menu-label">
+                    More in your vault
+                  </DropdownMenu.Label>
+                  {moreLinks.map(({ href, label, icon: Icon }) => (
+                    <DropdownMenu.Item key={href} asChild>
+                      <Link
+                        href={href}
+                        className={`sidebar-more-item ${activeLink(pathname, href) ? 'is-active' : ''}`}
+                        onClick={() => setMobile(false)}
+                        aria-current={
+                          activeLink(pathname, href) ? 'page' : undefined
+                        }
+                      >
+                        <Icon size={17} />
+                        <span>{label}</span>
+                        {activeLink(pathname, href) && (
+                          <span
+                            className="sidebar-current-dot"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </Link>
+                    </DropdownMenu.Item>
+                  ))}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </nav>
+        </div>
+        <div className="storage-footer">
+          <Tooltip label="Storage usage">
             <Link
               href="/analytics"
-              aria-label="Storage analytics"
-
+              aria-label="Storage usage"
               onClick={() => setMobile(false)}
-              className={`nav-link ${pathname === '/analytics' ? 'active' : ''}`}
+              className={`nav-link sidebar-storage ${pathname === '/analytics' ? 'active' : ''}`}
+              aria-current={pathname === '/analytics' ? 'page' : undefined}
             >
-              <BarChart3 size={17} />
-              <span className="sidebar-label">Storage analytics</span>
+              <HardDrive size={17} />
+              <span className="sidebar-label sidebar-storage-copy">
+                <span>Storage</span>
+                <small>
+                  {data
+                    ? `${bytes(data.activeBytes + data.trashedBytes + data.derivedBytes)} used`
+                    : 'View usage'}
+                </small>
+              </span>
+              <ChevronRight className="sidebar-label" size={14} />
             </Link>
           </Tooltip>
-          <Tooltip label="Settings">
-            <Link
-              href="/settings"
-              aria-label="Settings"
-
-              onClick={() => setMobile(false)}
-              className={`nav-link ${pathname === '/settings' ? 'active' : ''}`}
-            >
-              <Settings2 size={17} />
-              <span className="sidebar-label">Settings</span>
-            </Link>
-          </Tooltip>
-        </nav>
-        <div className="storage-footer">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              fontSize: 'max(9px, calc(13.5px * var(--vault-font-scale, 1)))',
-              marginBottom: 12,
-            }}
-          >
-            <ShieldCheck size={16} color="#2563eb" />
-            Your private space
-          </div>
-          <div
-            style={{
-              height: 4,
-              borderRadius: 4,
-              background: 'var(--border)',
-              marginBottom: 10,
-            }}
-          />
-          <span
-            className="muted"
-            style={{
-              fontSize: 'max(9px, calc(13px * var(--vault-font-scale, 1)))',
-            }}
-          >
-            {data
-              ? `${bytes(data.activeBytes)} in active files`
-              : 'Storage is calculated from your files'}
-          </span>
-          <Link
-            href="/analytics"
-            className="link"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              marginTop: 12,
-            }}
-          >
-            Manage storage
-            <ChevronRight size={12} />
-          </Link>
-          <div className="theme-switch" aria-label="Color theme">
-            <Tooltip label="Light theme">
-              <button
-                className="icon-btn"
-                aria-label="Light theme"
-                onClick={() => setTheme('light')}
+          <nav className="sidebar-footer-actions" aria-label="Vault utilities">
+            <Tooltip label="Settings">
+              <Link
+                href="/settings"
+                aria-label="Settings"
+                onClick={() => setMobile(false)}
+                className={`nav-link ${pathname === '/settings' ? 'active' : ''}`}
+                aria-current={pathname === '/settings' ? 'page' : undefined}
               >
-                <Sun size={15} />
-              </button>
+                <Settings2 size={17} />
+                <span className="sidebar-label">Settings</span>
+              </Link>
             </Tooltip>
-            <Tooltip label="Dark theme">
-              <button
-                className="icon-btn"
-                aria-label="Dark theme"
-                onClick={() => setTheme('dark')}
+            <Tooltip label="Trash">
+              <Link
+                href="/trash"
+                aria-label="Trash"
+                onClick={() => setMobile(false)}
+                className={`nav-link sidebar-trash ${pathname === '/trash' ? 'active' : ''}`}
+                aria-current={pathname === '/trash' ? 'page' : undefined}
               >
-                <Moon size={15} />
-              </button>
+                <Trash2 size={17} />
+              </Link>
             </Tooltip>
-            <Tooltip label="System theme">
-              <button
-                className="icon-btn"
-                aria-label="System theme"
-                onClick={() => setTheme('system')}
-              >
-                <Monitor size={15} />
-              </button>
-            </Tooltip>
-          </div>
+          </nav>
         </div>
       </aside>
       <div className="main-shell">
@@ -378,15 +374,7 @@ export function Shell({
               <ShieldCheck size={12} />
               PRIVATE VAULT
             </span>
-            <Tooltip label="Sign out">
-              <button
-                className="icon-btn"
-                aria-label="Sign out"
-                onClick={() => void logout()}
-              >
-                <LogOut size={16} />
-              </button>
-            </Tooltip>
+            <PrivacyLock onSignOut={() => void logout()} />
           </div>
         </header>
         <FileOperations />

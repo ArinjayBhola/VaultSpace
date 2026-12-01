@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import {
   fileDiscoverySQL,
   activityDiscoverySQL,
@@ -8,7 +9,7 @@ import { files, activityEvents, settings } from '@/db/schema';
 import { owner } from '@/lib/auth';
 import { respond } from '@/lib/api';
 import { z } from 'zod';
-export async function GET(request: Request) {
+async function cloudGET(request: Request) {
   return respond(async () => {
     const user = await owner();
     const timeZone = z
@@ -112,4 +113,8 @@ export async function GET(request: Request) {
         'Visible files outside private folders. Storage limits and warnings still count all stored files.',
     };
   });
+}
+
+export async function GET(request: Request) {
+  return backendRoute(request, () => cloudGET(request));
 }

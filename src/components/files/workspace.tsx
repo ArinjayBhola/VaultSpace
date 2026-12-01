@@ -63,6 +63,8 @@ import {
 import { api, bytes } from '@/lib/client';
 import type { VaultFile, VaultFolder, FileResponse, Collection } from '@/types';
 import { Dialog } from '@/components/ui/dialog';
+import { useQuickLook } from '@/components/files/quick-look';
+import { Eye } from 'lucide-react';
 const CollectionPicker = dynamic(() =>
   import('@/components/collections/picker').then(
     (module) => module.CollectionPicker,
@@ -300,6 +302,11 @@ export function Workspace() {
     (key) =>
       Boolean(params.get(key)) &&
       !(key === 'type' && params.get(key) === 'all'),
+  );
+  const { preview: quickLook, open: openQuickLook } = useQuickLook(
+    data?.files ?? [],
+    selected,
+    trash || special || folderGallery || collectionPage,
   );
   useEffect(() => {
     queueMicrotask(() => setSelected([]));
@@ -758,6 +765,13 @@ export function Workspace() {
                 </Menu.Item>
                 <Menu.Item
                   className="menu-item"
+                  onSelect={() => openQuickLook(file)}
+                >
+                  <Eye size={14} /> Quick Look{' '}
+                  <kbd className="quick-look-key">Space</kbd>
+                </Menu.Item>
+                <Menu.Item
+                  className="menu-item"
                   onSelect={() => openAction({ type: 'rename', file })}
                 >
                   <Pencil size={14} />
@@ -934,6 +948,7 @@ export function Workspace() {
           add(Array.from(e.dataTransfer.files), folderId);
       }}
     >
+      {quickLook}
       {drag && (
         <div className="workspace-drag-overlay" role="status">
           <div>
@@ -2033,6 +2048,9 @@ export function Workspace() {
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.18 }}
                             className={`card file-card ${selected.includes(f.id) ? 'selected' : ''}`}
+                            data-file-id={f.id}
+                            tabIndex={trash ? -1 : 0}
+                            aria-label={f.displayName}
                             key={f.id}
                           >
                             <Input
@@ -2251,7 +2269,12 @@ export function Workspace() {
                           </thead>
                           <tbody>
                             {data.files.map((f, i) => (
-                              <tr key={f.id}>
+                              <tr
+                                key={f.id}
+                                data-file-id={f.id}
+                                tabIndex={trash ? -1 : 0}
+                                aria-label={f.displayName}
+                              >
                                 <td>
                                   <Input
                                     type="checkbox"

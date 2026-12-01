@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { NextResponse } from 'next/server';
 import { owner } from '@/lib/auth';
 import { ownedFile } from '@/features/files/service';
@@ -6,7 +7,7 @@ import { id } from '@/lib/validation';
 import { respond } from '@/lib/api';
 import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
 import { downloadLinkedVideo } from '@/lib/linked-video-page';
-export async function GET(
+async function cloudGET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
@@ -39,4 +40,11 @@ export async function GET(
       throw error;
     });
   }
+}
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return backendRoute(_request, () => cloudGET(_request, context));
 }

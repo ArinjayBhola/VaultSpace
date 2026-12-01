@@ -20,44 +20,79 @@ export class ApiClientError extends Error {
     super(message);
   }
 }
+const pendingRequests = new Set<AbortController>();
+export function abortVaultRequests() {
+  for (const controller of pendingRequests) controller.abort();
+  pendingRequests.clear();
+}
 export async function api<T>(
   url: string,
   body?: unknown,
   method = 'POST',
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await fetch(
-    url,
-    body === undefined
-      ? { cache: 'no-store', signal }
-      : {
-          method,
-          signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        },
-  );
-  let data;
+  if (
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.vaultPrivacy === 'locked'
+  )
+    throw new Error('The vault is locked.');
+  const controller = new AbortController();
+  pendingRequests.add(controller);
+  signal = signal
+    ? AbortSignal.any([signal, controller.signal])
+    : controller.signal;
   try {
-    data = await response.json();
-  } catch {
-    throw new Error(
-      `The service returned an unreadable response (${response.status}). Please retry.`,
+    const response = await fetch(
+      url,
+      body === undefined
+        ? { cache: 'no-store', signal }
+        : {
+            method,
+            signal,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          },
     );
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error(
+        `The service returned an unreadable response (${response.status}). Please retry.`,
+      );
+    }
+    if (!response.ok) {
+      const parsed = errorResponse.safeParse(data);
+      const detail = parsed.success ? parsed.data : undefined;
+      if (
+        detail?.error?.code === 'VAULT_LOCKED' &&
+        typeof window !== 'undefined' &&
+        window.location.pathname !== '/login'
+      ) {
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Discard decrypted React state after local session expiry.
+        window.location.assign('/login');
+      }
+      throw new ApiClientError(
+        detail?.error?.message ??
+          detail?.message ??
+          'The request failed. Please retry.',
+        response.status,
+        detail?.error?.code,
+        detail?.error?.folder,
+      );
+    }
+    if (
+      typeof window !== 'undefined' &&
+      data?.undo?.token &&
+      data?.undo?.expiresAt
+    )
+      window.dispatchEvent(
+        new CustomEvent('vault-undo', { detail: data.undo }),
+      );
+    return data;
+  } finally {
+    pendingRequests.delete(controller);
   }
-  if (!response.ok) {
-    const parsed = errorResponse.safeParse(data);
-    const detail = parsed.success ? parsed.data : undefined;
-    throw new ApiClientError(
-      detail?.error?.message ??
-        detail?.message ??
-        'The request failed. Please retry.',
-      response.status,
-      detail?.error?.code,
-      detail?.error?.folder,
-    );
-  }
-  return data;
 }
 export function bytes(value: number) {
   if (value === 0) return '0 B';

@@ -11,6 +11,7 @@ export function Dialog({
   description,
   children,
   className = '',
+  onCloseFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -18,6 +19,7 @@ export function Dialog({
   description: string;
   children: React.ReactNode;
   className?: string;
+  onCloseFocus?: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   return (
@@ -25,6 +27,14 @@ export function Dialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
         <DialogPrimitive.Content
+          onCloseAutoFocus={
+            onCloseFocus
+              ? (event) => {
+                  event.preventDefault();
+                  onCloseFocus();
+                }
+              : undefined
+          }
           className={`dialog-content ${className}`}
           onOpenAutoFocus={(event) => {
             event.preventDefault();

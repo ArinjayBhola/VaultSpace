@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { fileDiscoverySQL } from '@/features/files/discovery-query';
 import { and, eq, isNull, desc, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -5,7 +6,7 @@ import { db } from '@/db';
 import { files } from '@/db/schema';
 import { owner } from '@/lib/auth';
 import { respond } from '@/lib/api';
-export async function GET(request: Request) {
+async function cloudGET(request: Request) {
   return respond(async () => {
     const user = await owner();
     const q = z
@@ -36,4 +37,8 @@ export async function GET(request: Request) {
       .limit(5);
     return { files: matches };
   });
+}
+
+export async function GET(request: Request) {
+  return backendRoute(request, () => cloudGET(request));
 }

@@ -1,4 +1,5 @@
-import { z } from 'zod';
+import { backendRoute } from '@/runtime/backend-route';
+import { pdfInput as schema } from '@/persistence/contracts/pdf-input';
 import { and, eq, asc } from 'drizzle-orm';
 import { db } from '@/db';
 import {
@@ -12,7 +13,7 @@ import { originGuard, respond, readJSON } from '@/lib/api';
 import { id } from '@/lib/validation';
 import { ownedFile } from '@/features/files/service';
 type Context = { params: Promise<{ id: string }> };
-export async function GET(request: Request, context: Context) {
+async function cloudGET(request: Request, context: Context) {
   return respond(async () => {
     const user = await owner();
     const file = await ownedFile(user.id, id.parse((await context.params).id));
@@ -51,53 +52,7 @@ export async function GET(request: Request, context: Context) {
     };
   });
 }
-const page = z.number().int().min(1).max(100000);
-const annotation = z.object({
-  pageNumber: page,
-  annotationType: z.enum(['highlight', 'note']),
-  selectedText: z.string().max(20000).nullable(),
-  anchorData: z.record(z.string(), z.unknown()).nullable(),
-  geometryData: z
-    .array(
-      z.object({
-        x: z.number().finite().min(-100000).max(100000),
-        y: z.number().finite().min(-100000).max(100000),
-        width: z.number().min(0).max(100000),
-        height: z.number().min(0).max(100000),
-      }),
-    )
-    .max(500)
-    .nullable(),
-  color: z.enum(['#fde047', '#86efac', '#93c5fd', '#f9a8d4']),
-  note: z.string().max(20000),
-});
-const schema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('annotate'), ...annotation.shape }),
-  z.object({
-    action: z.literal('annotation-update'),
-    id,
-    note: z.string().max(20000),
-    color: annotation.shape.color,
-  }),
-  z.object({ action: z.literal('annotation-delete'), id }),
-  z.object({
-    action: z.literal('bookmark'),
-    pageNumber: page,
-    label: z.string().trim().min(1).max(200),
-  }),
-  z.object({
-    action: z.literal('bookmark-update'),
-    id,
-    label: z.string().trim().min(1).max(200),
-  }),
-  z.object({ action: z.literal('bookmark-delete'), id }),
-  z.object({
-    action: z.literal('progress'),
-    pageNumber: page,
-    zoomLevel: z.number().int().min(25).max(400),
-  }),
-]);
-export async function POST(request: Request, context: Context) {
+async function cloudPOST(request: Request, context: Context) {
   return respond(async () => {
     originGuard(request);
     const user = await owner();
@@ -179,4 +134,12 @@ export async function POST(request: Request, context: Context) {
         });
     return { success: true };
   });
+}
+
+export async function GET(request: Request, context: Context) {
+  return backendRoute(request, () => cloudGET(request, context));
+}
+
+export async function POST(request: Request, context: Context) {
+  return backendRoute(request, () => cloudPOST(request, context));
 }

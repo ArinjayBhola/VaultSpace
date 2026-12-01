@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { fileDiscoverySQL } from '@/features/files/discovery-query';
 import { ownedFile } from '@/features/files/service';
 import { vaultWriteLock } from '@/db/lock';
@@ -15,7 +16,7 @@ import {
   shareToken,
   ownerShareUrl,
 } from '@/lib/sharing';
-export async function GET(request: Request) {
+async function cloudGET(request: Request) {
   return respond(async () => {
     const user = await owner();
     const query = z
@@ -104,7 +105,7 @@ const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('revoke'), id }),
   z.object({ action: z.literal('revoke-file'), fileId: id }),
 ]);
-export async function POST(request: Request) {
+async function cloudPOST(request: Request) {
   return respond(async () => {
     originGuard(request);
     const user = await owner();
@@ -235,4 +236,12 @@ export async function POST(request: Request) {
     });
     return { success: true };
   });
+}
+
+export async function GET(request: Request) {
+  return backendRoute(request, () => cloudGET(request));
+}
+
+export async function POST(request: Request) {
+  return backendRoute(request, () => cloudPOST(request));
 }

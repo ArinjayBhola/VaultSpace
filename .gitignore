@@ -12,3 +12,6 @@ audit-production.json
 
 *.db-shm
 *.db-wal
+# Runtime data belongs outside the repository; guard accidental local placement.
+.vaultspace/
+vaultspace-data/

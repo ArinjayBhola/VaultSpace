@@ -1,0 +1,759 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+  mkdir,
+  symlink,
+  unlink,
+} from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, isAbsolute } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { resolveMode } from '../src/runtime/mode';
+import { vaultPaths, writeRuntimeConfig } from '../src/runtime/config';
+import {
+  unlockVault,
+  changeMasterPassword,
+} from '../src/features/vault/unlock-service';
+import {
+  lockLocalVault,
+  createLocalSession,
+  localCookie,
+} from '../src/security/local-session';
+import { localRepository as repo } from '../src/persistence/local/repository';
+import { openSqlCipher } from '../src/persistence/local/connection';
+import { localStorage } from '../src/storage/local';
+import { localRequest } from '../src/persistence/local/http';
+import { CHUNK_SIZE } from '../src/storage/encrypted-format';
+import { backendRoute } from '../src/runtime/backend-route';
+import {
+  withVaultOperation,
+  exclusiveVaultOperation,
+  releaseRuntimeLease,
+} from '../src/runtime/lifecycle';
+import { POST as vaultPost } from '../src/app/api/vault/route';
+import { readRuntimeConfig } from '../src/runtime/config';
+import { eraseLocalVaultData } from '../src/features/vault/switch-service';
+import { resetCloudData } from '../src/features/vault/reset-coordinator';
+import { undoFileAction } from '../src/features/files/undo-service';
+import { rememberUndo, consumeUndo } from '../src/features/files/undo-store';
+
+test('mode resolution honors deployment, override, environment, and default', () => {
+  assert.equal(resolveMode({}).mode, 'cloud');
+  assert.equal(resolveMode({ VAULTSPACE_MODE: 'local' }).mode, 'local');
+  assert.equal(
+    resolveMode({ VAULTSPACE_MODE: 'local' }, 'cloud').source,
+    'settings',
+  );
+  assert.equal(
+    resolveMode({ VERCEL: '1', VAULTSPACE_MODE: 'local' }, 'local').mode,
+    'cloud',
+  );
+  assert.equal(
+    resolveMode({ NODE_ENV: 'production', VAULTSPACE_MODE: 'local' }).mode,
+    'local',
+  );
+  assert.throws(() => resolveMode({ VAULTSPACE_MODE: 'typo' }));
+});
+test('cloud reset verifies objects before erasing the account and retries failures', async () => {
+  const objects = new Set(['tracked', 'orphan']);
+  let erased = false,
+    fail = true;
+  const operations = {
+    listObjects: async () => [...objects],
+    abortMultipart: async () => {},
+    removeObject: async (key: string) => {
+      if (fail && key === 'orphan') throw new Error('simulated storage outage');
+      objects.delete(key);
+    },
+    objectExists: async (key: string) => objects.has(key),
+    eraseAccount: async () => {
+      erased = true;
+    },
+  };
+  await assert.rejects(
+    resetCloudData(['tracked'], operations),
+    /storage outage/,
+  );
+  assert.equal(erased, false);
+  assert.ok(objects.has('orphan'));
+  fail = false;
+  await resetCloudData(['tracked'], operations);
+  assert.equal(erased, true);
+  assert.equal(objects.size, 0);
+});
+
+test('Undo receipts encrypt metadata and reject tampering, wrong sessions and expiry', () => {
+  const key = randomBytes(32),
+    id = 'a5df5c80-9dc1-4861-aeaf-1550dfd0cd43';
+  const receipt = rememberUndo(
+    {
+      ownerId: 'owner',
+      sessionId: 'session',
+      before: [{ id, fields: { displayName: 'secret-old.txt' } }],
+      after: [{ id, fields: { displayName: 'secret-new.txt' } }],
+      label: 'File renamed',
+    },
+    key,
+  );
+  assert.equal(
+    Buffer.from(receipt.token, 'base64url').includes(
+      Buffer.from('secret-old.txt'),
+    ),
+    false,
+  );
+  assert.equal(
+    consumeUndo(receipt.token, 'owner', 'session', key).before[0].fields
+      .displayName,
+    'secret-old.txt',
+  );
+  assert.throws(() =>
+    consumeUndo(receipt.token, 'owner', 'other-session', key),
+  );
+  const corrupt = Buffer.from(receipt.token, 'base64url');
+  corrupt[corrupt.length - 1] ^= 1;
+  assert.throws(() =>
+    consumeUndo(corrupt.toString('base64url'), 'owner', 'session', key),
+  );
+  const now = Date.now;
+  Date.now = () => receipt.expiresAt + 1;
+  try {
+    assert.throws(() => consumeUndo(receipt.token, 'owner', 'session', key));
+  } finally {
+    Date.now = now;
+    key.fill(0);
+  }
+});
+test('encrypted local vault and API lifecycle', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'vaultspace-test-'));
+  const originalHome = process.env.VAULTSPACE_HOME,
+    originalMode = process.env.VAULTSPACE_MODE;
+  process.env.VAULTSPACE_HOME = root;
+  process.env.VAULTSPACE_MODE = 'local';
+  const password = 'a strong test-only master password';
+  try {
+    writeRuntimeConfig({ version: 1, active: 'local' });
+    await unlockVault(password, {
+      name: 'Private Test Owner',
+      email: 'private@example.test',
+    });
+    let cookie = localCookie(
+      createLocalSession('local-owner', 'test').token,
+    ).split(';')[0];
+    const request = (path: string, body?: unknown, method = 'POST') =>
+      new Request('http://localhost:3000' + path, {
+        method: body === undefined ? 'GET' : method,
+        headers: {
+          cookie,
+          Origin: 'http://localhost:3000',
+          'Content-Type': 'application/json',
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+
+    await t.test(
+      'genuine SQLCipher rejects wrong keys and hides metadata on disk',
+      async () => {
+        assert.throws(() => openSqlCipher(randomBytes(32)));
+        const bytes = await readFile(vaultPaths().database);
+        assert.notEqual(bytes.subarray(0, 16).toString(), 'SQLite format 3\0');
+        for (const entry of await readdir(vaultPaths().data))
+          if (entry.startsWith('database'))
+            assert.equal(
+              (await readFile(join(vaultPaths().data, entry))).includes(
+                Buffer.from('Private Test Owner'),
+              ),
+              false,
+            );
+      },
+    );
+    await t.test(
+      'UUID ciphertext files support authenticated cross-chunk ranges',
+      async () => {
+        const body = randomBytes(CHUNK_SIZE * 2 + 79),
+          marker = Buffer.from('sensitive original content');
+        marker.copy(body, CHUNK_SIZE - 12);
+        await localStorage.write(
+          'originals/private-document.pdf',
+          (async function* () {
+            yield body;
+          })(),
+          'application/pdf',
+          body.length,
+        );
+        const files = await readdir(vaultPaths().objects);
+        assert.equal(files.length, 1);
+        assert.match(files[0], /^[a-f0-9-]{36}$/);
+        const encrypted = await readFile(join(vaultPaths().objects, files[0]));
+        assert.equal(encrypted.includes(marker), false);
+        const result = await localStorage.read(
+          'originals/private-document.pdf',
+          `bytes=${CHUNK_SIZE - 20}-${CHUNK_SIZE + 30}`,
+        );
+        assert.deepEqual(
+          Buffer.from(await new Response(result.stream).arrayBuffer()),
+          body.subarray(CHUNK_SIZE - 20, CHUNK_SIZE + 31),
+        );
+        encrypted[40] ^= 1;
+        await writeFile(join(vaultPaths().objects, files[0]), encrypted);
+        const corrupt = await localStorage.read(
+          'originals/private-document.pdf',
+        );
+        await assert.rejects(new Response(corrupt.stream).arrayBuffer());
+        await localStorage.remove('originals/private-document.pdf');
+      },
+    );
+    await t.test(
+      'authenticated upload, download, folders, annotations, and deletion',
+      async () => {
+        const body = Buffer.from('private plain text data');
+        const create = await localRequest(
+          request('/api/uploads', {
+            action: 'create',
+            name: 'secret.txt',
+            mime: 'text/plain',
+            size: body.length,
+            folderId: null,
+            checksum: null,
+            duplicatePolicy: 'keep',
+          }),
+        );
+        assert.equal(create.status, 200, await create.clone().text());
+        const session = await create.json();
+        const put = await localRequest(
+          new Request('http://localhost:3000' + session.url, {
+            method: 'PUT',
+            headers: { cookie, Origin: 'http://localhost:3000' },
+            body,
+          }),
+        );
+        assert.equal(put.status, 204, await put.text());
+        const complete = await localRequest(
+          request('/api/uploads', { action: 'complete', id: session.id }),
+        );
+        assert.equal(complete.status, 200, await complete.clone().text());
+        const files = await (await localRequest(request('/api/files'))).json();
+        assert.equal(files.count, 1);
+        assert.equal(files.files[0].displayName, 'secret.txt');
+        const content = await localRequest(
+          request(`/api/files/${session.fileId}/content`),
+        );
+        assert.equal(await content.text(), body.toString());
+        assert.equal(content.headers.get('cache-control'), 'no-store');
+        const foreign = await localRequest(
+          new Request('http://localhost:3000/api/files', {
+            headers: {
+              cookie,
+              Origin: 'https://evil.test',
+              'Sec-Fetch-Site': 'cross-site',
+            },
+          }),
+        );
+        assert.equal(foreign.status, 403);
+        const noSession = await localRequest(
+          new Request('http://localhost:3000/api/files'),
+        );
+        assert.equal(noSession.status, 401);
+        const trash = await localRequest(
+          request('/api/files', {
+            operation: 'bulk',
+            action: 'trash',
+            ids: [session.fileId],
+          }),
+        );
+        assert.equal(trash.status, 200);
+        const remove = await localRequest(
+          request('/api/files', {
+            operation: 'bulk',
+            action: 'delete',
+            ids: [session.fileId],
+          }),
+        );
+        assert.equal(remove.status, 200, await remove.clone().text());
+        assert.equal(repo.list('file').length, 0);
+        assert.equal((await readdir(vaultPaths().objects)).length, 0);
+      },
+    );
+    await t.test(
+      'lock requires master password again; password changes rewrap keys',
+      async () => {
+        const next = 'a different strong master password';
+        await changeMasterPassword(password, next);
+        lockLocalVault();
+        assert.throws(() => repo.list('owner'));
+        await assert.rejects(unlockVault(password));
+        await unlockVault(next);
+        assert.equal(repo.list('owner').length, 1);
+        cookie = localCookie(
+          createLocalSession('local-owner', 'test').token,
+        ).split(';')[0];
+        assert.equal(
+          (await localRequest(request('/api/settings'))).status,
+          200,
+        );
+      },
+    );
+    await t.test(
+      'multipart transfers assemble authenticated encrypted parts',
+      async () => {
+        const body = Buffer.alloc(32 * 1024 * 1024 + 13, 0x5a);
+        const created = await localRequest(
+          request('/api/uploads', {
+            action: 'create',
+            name: 'large.bin',
+            mime: 'application/octet-stream',
+            size: body.length,
+            folderId: null,
+            duplicatePolicy: 'keep',
+          }),
+        );
+        assert.equal(created.status, 200, await created.clone().text());
+        const upload = await created.json();
+        assert.equal(upload.multipart, true);
+        for (
+          let part = 1;
+          part <= Math.ceil(body.length / upload.partSize);
+          part++
+        ) {
+          const signed = await (
+            await localRequest(
+              request('/api/uploads', { action: 'part', id: upload.id, part }),
+            )
+          ).json();
+          const response = await localRequest(
+            new Request('http://localhost:3000' + signed.url, {
+              method: 'PUT',
+              headers: { cookie, Origin: 'http://localhost:3000' },
+              body: body.subarray(
+                (part - 1) * upload.partSize,
+                Math.min(part * upload.partSize, body.length),
+              ),
+            }),
+          );
+          assert.equal(response.status, 204, await response.text());
+        }
+        const completed = await localRequest(
+          request('/api/uploads', { action: 'complete', id: upload.id }),
+        );
+        assert.equal(completed.status, 200, await completed.clone().text());
+        const repeated = await localRequest(
+          request('/api/uploads', { action: 'complete', id: upload.id }),
+        );
+        assert.equal(repeated.status, 200);
+        const downloaded = await localRequest(
+          request(`/api/files/${upload.fileId}/download`),
+        );
+        assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), body);
+        assert.equal(
+          (await readdir(vaultPaths().objects)).length,
+          1,
+          'Staging and multipart ciphertext is removed',
+        );
+      },
+    );
+    await t.test(
+      'Undo restores renames, moves and trash without overwriting later edits',
+      async () => {
+        const original =
+          repo.list<import('../src/persistence/local/models').LocalFile>(
+            'file',
+          )[0];
+        async function mutate(body: unknown) {
+          const response = await backendRoute(
+            request('/api/files', body),
+            async () => new Response('wrong backend', { status: 500 }),
+          );
+          assert.equal(response.status, 200, await response.clone().text());
+          return response.json();
+        }
+        const renamed = await mutate({
+          operation: 'rename',
+          id: original.id,
+          name: 'renamed.bin',
+        });
+        assert.ok(renamed.undo?.token);
+        await undoFileAction(
+          request('/api/files/undo', {}),
+          renamed.undo.token,
+        );
+        assert.equal(
+          repo.get<import('../src/persistence/local/models').LocalFile>(
+            'file',
+            original.id,
+          )!.displayName,
+          original.displayName,
+        );
+        await assert.rejects(
+          undoFileAction(request('/api/files/undo', {}), renamed.undo.token),
+          /changed since/,
+        );
+        const folder = await (
+          await localRequest(
+            request('/api/files', {
+              operation: 'folder-create',
+              name: 'Undo destination',
+            }),
+          )
+        ).json();
+        const moved = await mutate({
+          operation: 'bulk',
+          action: 'move',
+          ids: [original.id],
+          folderId: folder.id,
+        });
+        await undoFileAction(request('/api/files/undo', {}), moved.undo.token);
+        assert.equal(
+          repo.get<import('../src/persistence/local/models').LocalFile>(
+            'file',
+            original.id,
+          )!.folderId,
+          null,
+        );
+        const trashed = await mutate({
+          operation: 'bulk',
+          action: 'trash',
+          ids: [original.id],
+        });
+        await undoFileAction(
+          request('/api/files/undo', {}),
+          trashed.undo.token,
+        );
+        assert.equal(
+          repo.get<import('../src/persistence/local/models').LocalFile>(
+            'file',
+            original.id,
+          )!.deletedAt,
+          null,
+        );
+        const stale = await mutate({
+          operation: 'rename',
+          id: original.id,
+          name: 'older.bin',
+        });
+        await mutate({
+          operation: 'rename',
+          id: original.id,
+          name: 'newer.bin',
+        });
+        await assert.rejects(
+          undoFileAction(request('/api/files/undo', {}), stale.undo.token),
+          /changed since/,
+        );
+        assert.equal(
+          repo.get<import('../src/persistence/local/models').LocalFile>(
+            'file',
+            original.id,
+          )!.displayName,
+          'newer.bin',
+        );
+      },
+    );
+    await t.test(
+      'protected folder access and discovery remain private',
+      async () => {
+        const folderResponse = await localRequest(
+          request('/api/files', {
+            operation: 'folder-create',
+            name: 'Private folder',
+            password: 'folder password 123',
+          }),
+        );
+        assert.equal(folderResponse.status, 200);
+        const folder = await folderResponse.json();
+        const file = repo.list<{ id: string }>('file')[0];
+        const denied = await localRequest(
+          request('/api/files', {
+            operation: 'bulk',
+            ids: [file.id],
+            action: 'move',
+            folderId: folder.id,
+          }),
+        );
+        assert.equal(denied.status, 423);
+        const unlock = await localRequest(
+          request(`/api/folders/${folder.id}/access`, {
+            action: 'unlock',
+            password: 'folder password 123',
+          }),
+        );
+        assert.equal(unlock.status, 200);
+        assert.equal(
+          (
+            await localRequest(
+              request('/api/files', {
+                operation: 'bulk',
+                ids: [file.id],
+                action: 'move',
+                folderId: folder.id,
+              }),
+            )
+          ).status,
+          200,
+        );
+        assert.equal(
+          (await (await localRequest(request('/api/files'))).json()).count,
+          0,
+          'Unlocking does not expose private files to global discovery',
+        );
+        assert.equal(
+          (
+            await (
+              await localRequest(
+                request('/api/files?view=root&folder=' + folder.id),
+              )
+            ).json()
+          ).count,
+          1,
+        );
+        await localRequest(
+          request(`/api/folders/${folder.id}/access`, { action: 'lock' }),
+        );
+        assert.equal(
+          (await localRequest(request(`/api/files/${file.id}/content`))).status,
+          423,
+        );
+      },
+    );
+    await t.test(
+      'hosted Cloud mode dispatches the original handler despite local config',
+      async () => {
+        const old = process.env.VERCEL;
+        process.env.VERCEL = '1';
+        try {
+          const response = await backendRoute(
+            new Request('https://cloud.example/api/files'),
+            async () => new Response('original cloud handler'),
+          );
+          assert.equal(await response.text(), 'original cloud handler');
+        } finally {
+          if (old === undefined) delete process.env.VERCEL;
+          else process.env.VERCEL = old;
+        }
+      },
+    );
+    await t.test('exclusive reset cannot race an active request', async () => {
+      await withVaultOperation(async () => {
+        await assert.rejects(
+          exclusiveVaultOperation(async () => {}),
+          /active uploads/,
+        );
+      });
+      await exclusiveVaultOperation(async () => {
+        await assert.rejects(
+          withVaultOperation(async () => {}),
+          /switching mode/,
+        );
+      });
+    });
+    await t.test(
+      'reset rejects bad confirmations and incorrect passwords without touching data',
+      async () => {
+        const before = (await readdir(vaultPaths().objects)).sort();
+        const invalid = await vaultPost(
+          request('/api/vault', {
+            action: 'switch',
+            target: 'cloud',
+            acknowledged: true,
+            confirmation: 'wrong',
+            password: 'a different strong master password',
+          }),
+        );
+        assert.equal(invalid.status, 400);
+        const wrongPassword = await vaultPost(
+          request('/api/vault', {
+            action: 'switch',
+            target: 'cloud',
+            acknowledged: true,
+            confirmation: 'DELETE MY VAULT',
+            password: 'not the correct master password',
+          }),
+        );
+        assert.notEqual(wrongPassword.status, 200);
+        assert.equal(readRuntimeConfig().transition, undefined);
+        assert.deepEqual((await readdir(vaultPaths().objects)).sort(), before);
+        assert.equal(
+          (await localRequest(request('/api/settings'))).status,
+          200,
+        );
+      },
+    );
+    await t.test(
+      'PDF annotations, collections, and password-protected shares stay in SQLCipher',
+      async () => {
+        const body = Buffer.from(
+          '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF',
+        );
+        const created = await localRequest(
+          request('/api/uploads', {
+            action: 'create',
+            name: 'private-paper.pdf',
+            mime: 'application/pdf',
+            size: body.length,
+            folderId: null,
+            duplicatePolicy: 'keep',
+          }),
+        );
+        const upload = await created.json();
+        assert.equal(created.status, 200);
+        assert.equal(
+          (
+            await localRequest(
+              new Request('http://localhost:3000' + upload.url, {
+                method: 'PUT',
+                headers: { cookie, Origin: 'http://localhost:3000' },
+                body,
+              }),
+            )
+          ).status,
+          204,
+        );
+        const complete = await localRequest(
+          request('/api/uploads', { action: 'complete', id: upload.id }),
+        );
+        assert.equal(complete.status, 200, await complete.clone().text());
+        const annotated = await localRequest(
+          request(`/api/pdf/${upload.fileId}`, {
+            action: 'annotate',
+            pageNumber: 1,
+            annotationType: 'note',
+            selectedText: null,
+            anchorData: null,
+            geometryData: null,
+            color: '#fde047',
+            note: 'Encrypted annotation text',
+          }),
+        );
+        assert.equal(annotated.status, 200, await annotated.clone().text());
+        assert.equal(
+          (
+            await (
+              await localRequest(request(`/api/pdf/${upload.fileId}`))
+            ).json()
+          ).annotations[0].note,
+          'Encrypted annotation text',
+        );
+        const collection = await (
+          await localRequest(
+            request('/api/files', {
+              operation: 'collection-create',
+              name: 'Papers',
+            }),
+          )
+        ).json();
+        assert.equal(
+          (
+            await localRequest(
+              request('/api/files', {
+                operation: 'collection-membership',
+                collectionId: collection.id,
+                ids: [upload.fileId],
+              }),
+            )
+          ).status,
+          200,
+        );
+        assert.equal(
+          (
+            await (
+              await localRequest(
+                request('/api/files?collection=' + collection.id),
+              )
+            ).json()
+          ).count,
+          1,
+        );
+        const shared = await localRequest(
+          request('/api/shares', {
+            action: 'create',
+            fileId: upload.fileId,
+            expiresAt: null,
+            password: 'share password 123',
+          }),
+        );
+        assert.equal(shared.status, 200, await shared.clone().text());
+        const link = await shared.json();
+        const token = new URL(link.url).pathname.split('/').at(-1),
+          sharePath = '/api/public/' + token;
+        assert.equal(
+          (await localRequest(request(sharePath, { password: 'wrong' })))
+            .status,
+          403,
+        );
+        const grant = await localRequest(
+          request(sharePath, { password: 'share password 123' }),
+        );
+        assert.equal(grant.status, 200);
+        const shareCookie = grant.headers.get('set-cookie')!.split(';')[0];
+        const content = await localRequest(
+          new Request('http://localhost:3000' + sharePath, {
+            headers: { Cookie: shareCookie },
+          }),
+        );
+        assert.deepEqual(Buffer.from(await content.arrayBuffer()), body);
+        await localRequest(
+          request('/api/shares', {
+            action: 'revoke-file',
+            fileId: upload.fileId,
+          }),
+        );
+        assert.equal(
+          (
+            await localRequest(
+              new Request('http://localhost:3000' + sharePath, {
+                headers: { Cookie: shareCookie },
+              }),
+            )
+          ).status,
+          404,
+        );
+        for (const entry of await readdir(vaultPaths().data))
+          if (entry.startsWith('database'))
+            assert.equal(
+              (await readFile(join(vaultPaths().data, entry))).includes(
+                Buffer.from('Encrypted annotation text'),
+              ),
+              false,
+            );
+      },
+    );
+    await t.test(
+      'local reset refuses junctions and removes the entire encrypted vault',
+      async () => {
+        const outside = join(root, 'unrelated'),
+          link = join(vaultPaths().data, 'unsafe-link');
+        await mkdir(outside);
+        await writeFile(join(outside, 'keep'), 'untouched');
+        await symlink(
+          outside,
+          link,
+          process.platform === 'win32' ? 'junction' : 'dir',
+        );
+        await assert.rejects(eraseLocalVaultData(), /symbolic link/);
+        assert.equal(
+          await readFile(join(outside, 'keep'), 'utf8'),
+          'untouched',
+        );
+        await unlink(link);
+        await eraseLocalVaultData();
+        assert.equal(existsSync(vaultPaths().data), false);
+        assert.equal(existsSync(vaultPaths().config), true);
+        assert.throws(() => repo.list('owner'));
+      },
+    );
+  } finally {
+    lockLocalVault();
+    releaseRuntimeLease(root);
+    if (originalHome === undefined) delete process.env.VAULTSPACE_HOME;
+    else process.env.VAULTSPACE_HOME = originalHome;
+    if (originalMode === undefined) delete process.env.VAULTSPACE_MODE;
+    else process.env.VAULTSPACE_MODE = originalMode;
+    const rel = relative(tmpdir(), root);
+    assert.ok(rel && !rel.startsWith('..') && !isAbsolute(rel));
+    await rm(root, { recursive: true, force: true });
+  }
+});

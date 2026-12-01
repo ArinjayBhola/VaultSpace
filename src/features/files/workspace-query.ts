@@ -26,6 +26,15 @@ export async function workspaceData(
   ownerId: string,
   query: z.infer<typeof searchFilters>,
 ) {
+  if ((await import('@/runtime/mode')).isLocalMode()) {
+    const { headers } = await import('next/headers');
+    const { sessionFromCookie } = await import('@/security/local-session');
+    const { localWorkspace } = await import('@/persistence/local/files');
+    return localWorkspace(
+      query,
+      sessionFromCookie((await headers()).get('cookie')),
+    );
+  }
   const access = await folderScope(ownerId);
   if (query.folder) {
     try {

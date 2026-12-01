@@ -169,7 +169,9 @@ async function executeOperation(job: Operation) {
   if (file.mimeType === 'application/pdf') {
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const assetDirectory = (name: string) =>
-      join(process.cwd(), 'node_modules', 'pdfjs-dist', name) + sep;
+      join(process.cwd(), 'node_modules', 'pdfjs-dist', name)
+        .split(sep)
+        .join('/') + '/';
     const loading = getDocument({
       data: body,
       useSystemFonts: true,

@@ -38,6 +38,36 @@ export async function ownedFile(
   fileId: string,
   includeTrash = false,
 ) {
+  if ((await import('@/runtime/mode')).isLocalMode()) {
+    const { headers } = await import('next/headers');
+    const { sessionFromCookie } = await import('@/security/local-session');
+    const { fileById, LocalError } = await import('@/persistence/local/files');
+    try {
+      const file = fileById(
+        fileId,
+        sessionFromCookie((await headers()).get('cookie')),
+        includeTrash,
+      );
+      return {
+        ...file,
+        sourceUrl: file.sourceUrl ?? null,
+        externalMedia: file.externalMedia ?? null,
+        createdAt: new Date(file.createdAt),
+        updatedAt: new Date(file.updatedAt),
+        deletedAt: file.deletedAt ? new Date(file.deletedAt) : null,
+        starredAt: file.starredAt ? new Date(file.starredAt) : null,
+        lastAccessedAt: file.lastAccessedAt
+          ? new Date(file.lastAccessedAt)
+          : null,
+      };
+    } catch (error) {
+      if (error instanceof LocalError && error.folder) {
+        const { FolderLockedError } = await import('@/lib/folder-access');
+        throw new FolderLockedError(error.folder.id, error.folder.name);
+      }
+      throw error;
+    }
+  }
   const [file] = await db()
     .select()
     .from(files)

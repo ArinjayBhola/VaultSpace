@@ -8,7 +8,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useState } from 'react';
-import { useTheme } from 'next-themes';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   UserRound,
@@ -22,6 +21,8 @@ import { api, bytes } from '@/lib/client';
 import { useLocalPreference } from '@/hooks/use-local-preference';
 import { Dialog } from '@/components/ui/dialog';
 import { MediaProviderSettings } from '@/components/media-provider-settings';
+import { StorageModeSettings } from '@/components/settings/storage-mode';
+import { ThemeSettings } from '@/components/settings/theme-settings';
 import { Link2 } from 'lucide-react';
 import {
   DEFAULT_TRASH_RETENTION_DAYS,
@@ -35,6 +36,7 @@ type Preferences = {
   trashRetentionDays: number | null;
 };
 type SettingsResponse = {
+  mode?: 'cloud' | 'local';
   settings: Preferences;
   uploadLimit: number;
   user: { name: string; email: string };
@@ -109,7 +111,6 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
   }
 
   const client = useQueryClient();
-  const { theme, setTheme } = useTheme();
   const [view, setView] = useLocalPreference('vault-view', 'grid');
   const [density, setDensity] = useLocalPreference(
     'vault-density',
@@ -277,6 +278,7 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
         aria-labelledby={`settings-tab-${section}`}
       >
         {section === 'providers' && <MediaProviderSettings />}
+        {section === 'storage' && <StorageModeSettings />}
         <section
           className="card settings-section"
           data-settings-section="account"
@@ -329,14 +331,7 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
             Display preferences
           </h2>
           <p>Appearance preferences are saved on this browser.</p>
-          <div className="preference-group">
-            <h3>Color theme</h3>
-            <PreferenceCards
-              kind="theme"
-              value={theme ?? 'light'}
-              onChange={setTheme}
-            />
-          </div>
+          <ThemeSettings />
           <TypographySettings />
           <div className="preference-group">
             <h3>Default file view</h3>
@@ -431,7 +426,7 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
         >
           <h2 style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
             <ShieldCheck size={18} color="#2563eb" />
-            Password
+            {data.mode === 'local' ? 'Master password' : 'Password'}
           </h2>
           <form
             onSubmit={(e) => {
@@ -461,11 +456,15 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
             <label className="form-field">
               New password
               <PasswordInput
-                placeholder="Choose a new password (8+ characters)"
+                placeholder={
+                  data.mode === 'local'
+                    ? 'Choose a new master password (12+ characters)'
+                    : 'Choose a new password (8+ characters)'
+                }
                 required
 
-                minLength={8}
-                maxLength={128}
+                minLength={data.mode === 'local' ? 12 : 8}
+                maxLength={data.mode === 'local' ? 1024 : 128}
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}

@@ -75,7 +75,7 @@ export function PreferenceCards({
       role="group"
       aria-label={
         kind === 'theme'
-          ? 'Color theme'
+          ? 'Appearance mode'
           : kind === 'view'
             ? 'Default file view'
             : 'File density'

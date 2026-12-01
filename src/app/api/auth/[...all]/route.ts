@@ -1,7 +1,8 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { auth } from '@/lib/auth';
 import { respond } from '@/lib/api';
 import { invalidatePrivateBrowserCache } from '@/lib/private-cache';
-export async function GET(req: Request) {
+async function cloudGET(req: Request) {
   try {
     return await auth().handler(req);
   } catch (e) {
@@ -10,7 +11,7 @@ export async function GET(req: Request) {
     });
   }
 }
-export async function POST(req: Request) {
+async function cloudPOST(req: Request) {
   try {
     const response = await auth().handler(req);
     const path = new URL(req.url).pathname;
@@ -24,4 +25,12 @@ export async function POST(req: Request) {
       throw e;
     });
   }
+}
+
+export async function GET(req: Request) {
+  return backendRoute(req, () => cloudGET(req));
+}
+
+export async function POST(req: Request) {
+  return backendRoute(req, () => cloudPOST(req));
 }

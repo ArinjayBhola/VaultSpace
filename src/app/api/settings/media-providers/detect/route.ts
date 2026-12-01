@@ -1,3 +1,4 @@
+import { backendRoute } from '@/runtime/backend-route';
 import { z } from 'zod';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
@@ -10,7 +11,7 @@ import { providerDefinitions } from '@/lib/media-provider';
 import { checkMediaLink } from '@/lib/media-link-check';
 
 export const maxDuration = 60;
-export async function POST(request: Request) {
+async function cloudPOST(request: Request) {
   return respond(async () => {
     originGuard(request);
     const user = await owner();
@@ -60,4 +61,8 @@ export async function POST(request: Request) {
       providers: await listMediaProviders(user.id),
     };
   });
+}
+
+export async function POST(request: Request) {
+  return backendRoute(request, () => cloudPOST(request));
 }
