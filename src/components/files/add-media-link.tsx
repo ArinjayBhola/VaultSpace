@@ -128,7 +128,7 @@ export function AddMediaLink({
           }
         }}
         title="Add a link"
-        description="Save an image, video, or webpage link. Media loads from its original website. Nothing is uploaded to your cloud storage."
+        description="Save an image, video, or webpage link. Media loads from its original website. Only the link is saved in your vault."
       >
         <form
           onSubmit={(event) => {

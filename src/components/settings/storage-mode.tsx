@@ -77,7 +77,7 @@ export function StorageModeSettings() {
           </p>
           <p>
             {data.mode === 'local'
-              ? 'SQLCipher database and AES-256-GCM encrypted files on this computer. The master password is required after locking or restarting. External media services are disabled; share links work only on this computer while the vault is unlocked.'
+              ? 'SQLCipher database and AES-256-GCM encrypted files on this computer. The master password is required after locking or restarting. Saved links are encrypted locally; previews load from the original website. Share links work only on this computer while the vault is unlocked.'
               : 'Neon PostgreSQL and private Cloudflare R2 storage.'}
           </p>
           {data.forced ? (

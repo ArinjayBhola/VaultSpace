@@ -9,6 +9,8 @@ import { unlockedVault, type LocalSession } from '@/security/local-session';
 import { storage as localStorage } from '@/storage';
 import type { LocalFile } from './models';
 import { attemptBudget } from '@/features/vault/rate-limit';
+import { externalLinkResponse } from '@/lib/external-link-response';
+import { downloadLinkedVideo } from '@/lib/linked-video-page';
 type Share = {
   id: string;
   fileId: string;
@@ -180,7 +182,7 @@ export async function publicShareRequest(request: Request) {
       mimeType: file.mimeType,
       size: file.sizeBytes,
       contentUrl: '/api/public/' + token,
-      external: false,
+      external: Boolean(file.externalMedia),
     });
     response.headers.set(
       'Set-Cookie',
@@ -206,6 +208,16 @@ export async function publicShareRequest(request: Request) {
       'Open the share and authorize access again.',
     );
   if (url.pathname.endsWith('/presence')) return json({ success: true });
+  if (file.externalMedia && file.sourceUrl) {
+    if (url.searchParams.get('download') === '1')
+      return downloadLinkedVideo(file.sourceUrl, file.displayName);
+    return externalLinkResponse(
+      file.externalMedia,
+      file.sourceUrl,
+      file.displayName,
+      new Headers({ 'Cache-Control': 'no-store', Vary: 'Cookie' }),
+    );
+  }
   const object = await localStorage.read(
     file.r2ObjectKey,
     request.headers.get('range') ?? undefined,

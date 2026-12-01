@@ -21,6 +21,9 @@ import { localOperations } from './processing';
 import { localAuthRequest } from './local-auth';
 import { localShares, publicShareRequest } from './shares';
 import { verifyPassword } from 'better-auth/crypto';
+import { localImportLink } from './external-links';
+import { externalLinkResponse } from '@/lib/external-link-response';
+import { downloadLinkedVideo } from '@/lib/linked-video-page';
 
 export async function boundedJSON(request: Request) {
   if (!request.headers.get('content-type')?.includes('application/json'))
@@ -163,16 +166,15 @@ export async function localRequest(request: Request): Promise<Response> {
         );
       return json(await localFileMutation(await boundedJSON(request), session));
     }
-    if (
-      path === '/api/files/import' ||
-      path.startsWith('/api/settings/media-providers')
-    ) {
+    if (path === '/api/files/import' && request.method === 'POST')
+      return json(await localImportLink(request, session));
+    if (path.startsWith('/api/settings/media-providers')) {
       if (path === '/api/settings/media-providers' && request.method === 'GET')
         return json({ providers: [] });
       throw new LocalError(
         409,
-        'LOCAL_OFFLINE',
-        'External media services are disabled in Local mode. Upload a local file instead.',
+        'LOCAL_PROVIDER_SETTINGS_UNAVAILABLE',
+        'Custom media-provider settings are not available in Local mode. Direct media links and built-in website support are available.',
       );
     }
     if (path === '/api/settings') {
@@ -220,6 +222,21 @@ export async function localRequest(request: Request): Promise<Response> {
         return json(await captureThumbnail(request, file));
       }
       const thumbnail = url.searchParams.get('thumbnail') === '1';
+      if (file.externalMedia && file.sourceUrl) {
+        repo.put('file', { ...file, lastAccessedAt: new Date().toISOString() });
+        if (
+          operation === 'download' ||
+          url.searchParams.get('download') === '1'
+        )
+          return downloadLinkedVideo(file.sourceUrl, file.displayName);
+        return externalLinkResponse(
+          file.externalMedia,
+          file.sourceUrl,
+          file.displayName,
+          new Headers({ 'Cache-Control': 'no-store', Vary: 'Cookie' }),
+          thumbnail,
+        );
+      }
       const object = await localStorage.read(
         thumbnail && file.thumbnailKey ? file.thumbnailKey : file.r2ObjectKey,
         request.headers.get('range') ?? undefined,

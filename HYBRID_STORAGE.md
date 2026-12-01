@@ -71,7 +71,9 @@ environment variables, or browser storage. Lock, restart, and 15 minutes without
 server activity require unlocking again. Signing out locks the local vault.
 Changing the local password rewraps its key and revokes other sessions.
 
-Local external-media services are disabled to avoid automatic network requests.
+Local mode supports image, video, and webpage links using the shared URL resolver.
+Link metadata is encrypted in SQLCipher; previews load from the original website
+and require internet. Custom media-provider configuration is currently Cloud-only.
 Local share links work only on the same computer while the vault is unlocked;
 they are not internet-hosted links. Local metadata filtering occurs in the
 repository's in-memory query layer; very large libraries will need indexed SQL

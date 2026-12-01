@@ -1,6 +1,5 @@
 import { backendRoute } from '@/runtime/backend-route';
 import { randomUUID } from 'node:crypto';
-import { z } from 'zod';
 import { db } from '@/db';
 import { activityEvents, files } from '@/db/schema';
 import { vaultWriteLock } from '@/db/lock';
@@ -9,32 +8,13 @@ import { listMediaProviders } from '@/features/media-providers/service';
 import { owner } from '@/lib/auth';
 import { originGuard, readJSON, respond } from '@/lib/api';
 import { extensionOf } from '@/lib/file-types';
-import { id, name } from '@/lib/validation';
+import { externalLinkInput as inputSchema } from '@/persistence/contracts/external-link-input';
 import { externalLinkUrl } from '@/lib/linked-media';
 import { providerDefinitions } from '@/lib/media-provider';
 import { prepareExternalLink } from '@/lib/resolve-external-link';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
-const inputSchema = z.object({
-  url: z
-    .string()
-    .trim()
-    .min(1)
-    .max(8192)
-    .refine((value) => {
-      try {
-        externalLinkUrl(value);
-        return true;
-      } catch {
-        return false;
-      }
-    }, 'Enter a valid HTTP or HTTPS link without a username or password.'),
-  name: name.optional(),
-  folderId: id.nullable().default(null),
-  bookmarkOnly: z.boolean().default(false),
-  allowUnverifiedDirectMedia: z.boolean().default(false),
-});
 
 async function cloudPOST(request: Request) {
   return respond(async () => {

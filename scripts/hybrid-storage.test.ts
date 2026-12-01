@@ -280,6 +280,94 @@ test('encrypted local vault and API lifecycle', async (t) => {
       },
     );
     await t.test(
+      'local saved links use encrypted metadata and authenticated previews',
+      async () => {
+        const source = 'https://example.com/private-bookmark.png';
+        const saved = await localRequest(
+          request('/api/files/import', {
+            url: source,
+            bookmarkOnly: true,
+            name: 'Encrypted link',
+          }),
+        );
+        assert.equal(saved.status, 200, await saved.clone().text());
+        const result = await saved.json();
+        assert.equal(result.kind, 'bookmark');
+        const file = repo.get<
+          import('../src/persistence/local/models').LocalFile
+        >('file', result.fileId)!;
+        assert.equal(file.sourceUrl, source);
+        assert.equal(file.sizeBytes, 0);
+        assert.equal(file.processingStatus, 'ready');
+        const preview = await localRequest(
+          request(`/api/files/${file.id}/content`),
+        );
+        assert.equal(preview.status, 200);
+        assert.match(await preview.text(), /Saved link/);
+        const shortcut = await localRequest(
+          request(`/api/files/${file.id}/download`),
+        );
+        assert.equal(shortcut.status, 200);
+        assert.match(await shortcut.text(), /\[InternetShortcut\]/);
+
+        // A prepared remote-image fixture exercises the same content and gallery paths
+        // without relying on a third-party website in the regression suite.
+        repo.put('file', {
+          ...file,
+          mimeType: 'image/png',
+          externalMedia: { kind: 'image', url: source, mimeType: 'image/png' },
+        });
+        const image = await localRequest(
+          request(`/api/files/${file.id}/content`),
+        );
+        assert.equal(image.status, 302);
+        assert.equal(image.headers.get('Location'), source);
+        const gallery = await localRequest(request('/api/files?view=gallery'));
+        assert.ok(
+          (await gallery.json()).files.some(
+            (item: { id: string }) => item.id === file.id,
+          ),
+        );
+        const missingFolder = await localRequest(
+          request('/api/files/import', {
+            url: source,
+            bookmarkOnly: true,
+            folderId: '00000000-0000-4000-8000-000000000001',
+          }),
+        );
+        assert.equal(missingFolder.status, 404);
+        const invalid = await localRequest(
+          request('/api/files/import', { url: 'file:///D:/secret.png' }),
+        );
+        assert.equal(invalid.status, 400);
+        for (const entry of await readdir(vaultPaths().data))
+          if (entry.startsWith('database'))
+            assert.equal(
+              (await readFile(join(vaultPaths().data, entry))).includes(
+                Buffer.from(source),
+              ),
+              false,
+            );
+        const trash = await localRequest(
+          request('/api/files', {
+            operation: 'bulk',
+            action: 'trash',
+            ids: [file.id],
+          }),
+        );
+        assert.equal(trash.status, 200, await trash.clone().text());
+        const remove = await localRequest(
+          request('/api/files', {
+            operation: 'bulk',
+            action: 'delete',
+            ids: [file.id],
+          }),
+        );
+        assert.equal(remove.status, 200, await remove.clone().text());
+        assert.equal(repo.get('file', file.id), undefined);
+      },
+    );
+    await t.test(
       'lock requires master password again; password changes rewrap keys',
       async () => {
         const next = 'a different strong master password';
