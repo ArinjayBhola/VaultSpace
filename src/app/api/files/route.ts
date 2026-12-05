@@ -35,6 +35,12 @@ async function cloudPOST(request: Request) {
     originGuard(request);
     const user = await owner();
     const input = mutation.parse(await readJSON(request));
+    if (input.operation === 'folder-cover')
+      throw new ApiError(
+        409,
+        'LOCAL_ONLY',
+        'Folder covers are available in Local mode.',
+      );
     invalidateContent =
       input.operation === 'rename' ||
       input.operation === 'empty-trash' ||

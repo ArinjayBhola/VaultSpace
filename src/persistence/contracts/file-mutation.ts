@@ -3,6 +3,7 @@ import { id, name } from '@/lib/validation';
 export const fileMutation = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('empty-trash') }),
   z.object({ operation: z.literal('folder-delete'), id }),
+  z.object({ operation: z.literal('folder-cover'), id, fileId: id.nullable() }),
   z.object({
     operation: z.literal('bulk'),
     ids: z.array(id).min(1).max(100),

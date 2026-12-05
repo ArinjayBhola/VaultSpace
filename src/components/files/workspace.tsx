@@ -3,6 +3,7 @@
 import { useDateFormatter } from '@/hooks/use-date-formatter';
 import { useFolderAuthorization } from '@/hooks/use-folder-authorization';
 import { FolderUnlock } from '@/components/folders/unlock';
+import { FolderCover } from '@/components/folders/cover';
 import dynamic from 'next/dynamic';
 import { splitFileName, withFileExtension } from '@/lib/file-name';
 import { defaultShareExpiry } from '@/lib/time';
@@ -81,6 +82,11 @@ const FolderFilePicker = dynamic(() =>
     (module) => module.FolderFilePicker,
   ),
 );
+const FolderCoverPicker = dynamic(() =>
+  import('@/components/folders/cover-picker').then(
+    (module) => module.FolderCoverPicker,
+  ),
+);
 import {
   FilterSummary,
   fileFilterKeys,
@@ -135,10 +141,12 @@ type Action = {
     | 'folder-filter'
     | 'folder-add'
     | 'folder-details'
+    | 'folder-cover'
     | 'folder-delete'
     | 'empty-trash';
   file?: VaultFile;
   folder?: VaultFolder;
+  coverFolder?: NonNullable<FileResponse['currentFolder']>;
   ids?: string[];
 };
 const titles: Record<string, [string, string]> = {
@@ -376,6 +384,7 @@ export function Workspace() {
       'activity',
       'suggestions',
       'shares',
+      'folder-cover-picker',
     ],
   ) {
     return Promise.all(
@@ -827,6 +836,7 @@ export function Workspace() {
     'folder-delete': 'Permanently delete folder?',
     'folder-add': 'Add existing files',
     'folder-details': 'Folder details',
+    'folder-cover': 'Choose folder cover',
     'empty-trash': 'Empty the trash?',
   };
   return (
@@ -911,6 +921,20 @@ export function Workspace() {
           )}
           {folderId ? (
             <div className="page-actions folder-page-actions">
+              {data?.currentFolder?.canSetCover && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    openAction({
+                      type: 'folder-cover',
+                      coverFolder: data.currentFolder,
+                    })
+                  }
+                >
+                  <ImageIcon size={16} /> Choose cover image
+                </button>
+              )}
               <Select
                 aria-label="Folder view"
                 value={folderGallery ? 'gallery' : 'files'}
@@ -1113,15 +1137,11 @@ export function Workspace() {
                         items={data.folders}
                         className="folder-grid"
                         estimateHeight={94}
+                        minimumWidth={260}
                       >
                         {(f) => (
                           <div className="card folder-card" key={f.id}>
-                            <Folder
-                              size={30}
-                              color="#e5ad43"
-                              fill="#fce7b5"
-                              strokeWidth={1.5}
-                            />
+                            <FolderCover folder={f} />
                             <FolderCardLink
                               id={f.id}
                               trashed={trash || Boolean(f.deletedAt)}
@@ -1158,8 +1178,7 @@ export function Workspace() {
                                     style={{ flexShrink: 0, fontWeight: 400 }}
                                     aria-label={`${f.itemCount} items in ${f.name}`}
                                   >
-                                    {f.itemCount}{' '}
-                                    {f.itemCount === 1 ? 'item' : 'items'}
+                                    {f.itemCount}
                                   </span>
                                 )}
                               </div>
@@ -1247,6 +1266,21 @@ export function Workspace() {
                                       {f.locked
                                         ? 'Unlock folder'
                                         : 'Lock folder'}
+                                    </Menu.Item>
+                                  )}
+                                  {!trash && f.canSetCover && (
+                                    <Menu.Item
+                                      className="menu-item"
+                                      disabled={f.locked}
+                                      onSelect={() =>
+                                        openAction({
+                                          type: 'folder-cover',
+                                          folder: f,
+                                        })
+                                      }
+                                    >
+                                      <ImageIcon size={15} />
+                                      Choose cover image
                                     </Menu.Item>
                                   )}
                                   {trash ? (
@@ -2152,7 +2186,11 @@ export function Workspace() {
       )}
       <Dialog
         open={Boolean(action)}
-        className={action?.type === 'folder-add' ? 'file-picker-dialog' : ''}
+        className={
+          action?.type === 'folder-add' || action?.type === 'folder-cover'
+            ? 'file-picker-dialog'
+            : ''
+        }
         onOpenChange={(open) => {
           if (!open && !busy) setAction(null);
         }}
@@ -2198,6 +2236,26 @@ export function Workspace() {
               setSelected([]);
               setNotice('Files moved into this folder.');
             }}
+          />
+        ) : action?.type === 'folder-cover' &&
+          (action.folder || action.coverFolder) ? (
+          <FolderCoverPicker
+            key={(action.folder || action.coverFolder)!.id}
+            folder={(action.folder || action.coverFolder)!}
+            onSave={async (fileId) => {
+              setBusy(true);
+              try {
+                await mutate({
+                  operation: 'folder-cover',
+                  id: (action.folder || action.coverFolder)!.id,
+                  fileId,
+                });
+                setNotice('Folder cover updated.');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onDone={() => setAction(null)}
           />
         ) : action?.type === 'folder-details' && action.folder ? (
           <FolderDetails folder={action.folder} />

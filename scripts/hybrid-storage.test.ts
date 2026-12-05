@@ -957,6 +957,132 @@ test('encrypted local vault and API lifecycle', async (t) => {
       },
     );
     await t.test(
+      'folder covers use an existing image, preserve originals, and respect folder access',
+      async () => {
+        const template =
+          repo.list<import('../src/persistence/local/models').LocalFile>(
+            'file',
+          )[0];
+        const create = async (name: string) =>
+          (
+            await (
+              await localRequest(
+                request('/api/files', { operation: 'folder-create', name }),
+              )
+            ).json()
+          ).id as string;
+        const folderId = await create('Cover check A'),
+          otherId = await create('Cover check B');
+        const imageId = randomUUID(),
+          videoId = randomUUID(),
+          outsideId = randomUUID();
+        const source = 'https://example.com/folder-cover.png';
+        const image = {
+          ...template,
+          id: imageId,
+          displayName: 'Cover image.png',
+          originalFilename: 'Cover image.png',
+          folderId,
+          uploadStatus: 'complete',
+          processingStatus: 'ready',
+          mimeType: 'image/png',
+          extension: 'png',
+          deletedAt: null,
+          thumbnailKey: null,
+          thumbnailBytes: 0,
+          r2ObjectKey: `links/${imageId}`,
+          sourceUrl: source,
+          externalMedia: { kind: 'image' as const, url: source },
+        };
+        repo.put('file', image);
+        repo.put('file', { ...image, id: outsideId, folderId: otherId });
+        repo.put('file', {
+          ...image,
+          id: videoId,
+          mimeType: 'video/mp4',
+          externalMedia: {
+            kind: 'video',
+            url: 'https://example.com/video.mp4',
+          },
+        });
+        const objects = (await readdir(vaultPaths().objects)).length;
+        const update = (fileId: string | null) =>
+          localRequest(
+            request('/api/files', {
+              operation: 'folder-cover',
+              id: folderId,
+              fileId,
+            }),
+          );
+        const readFolder = async () =>
+          (
+            await (
+              await localRequest(
+                request('/api/files?view=root&q=Cover%20check%20A'),
+              )
+            ).json()
+          ).folders[0];
+        const readCurrentFolder = async () =>
+          (
+            await (
+              await localRequest(request(`/api/files?folder=${folderId}`))
+            ).json()
+          ).currentFolder;
+        try {
+          assert.equal((await update(outsideId)).status, 400);
+          assert.equal((await update(videoId)).status, 400);
+          assert.equal((await update(imageId)).status, 200);
+          assert.equal((await readFolder()).coverFile.id, imageId);
+          assert.equal((await readFolder()).coverFileId, undefined);
+          assert.equal((await readCurrentFolder()).canSetCover, true);
+          assert.equal((await readCurrentFolder()).coverFile.id, imageId);
+          repo.put('file', { ...image, deletedAt: new Date().toISOString() });
+          assert.equal(
+            (await readFolder()).coverFile,
+            null,
+            'trashed images cannot represent a folder',
+          );
+          repo.put('file', { ...image, folderId: otherId });
+          assert.equal(
+            (await readFolder()).coverFile,
+            null,
+            'moving an image out removes it from the visible cover',
+          );
+          repo.put('file', image);
+          const folder = repo.get<
+            import('../src/persistence/local/models').LocalFolder
+          >('folder', folderId)!;
+          repo.put('folder', { ...folder, passwordHash: 'protected fixture' });
+          const locked = await readFolder();
+          assert.equal(locked.coverFile, null);
+          assert.equal(locked.coverFileId, undefined);
+          assert.equal(locked.hasCustomCover, false);
+          assert.equal(await readCurrentFolder(), undefined);
+          assert.equal((await update(null)).status, 423);
+          sessionFromCookie(cookie).unlockedFolders.add(folderId);
+          assert.equal((await readFolder()).coverFile.id, imageId);
+          assert.equal((await update(null)).status, 200);
+          assert.equal((await readFolder()).coverFile, null);
+          assert.equal(
+            repo.get('file', imageId)?.id,
+            imageId,
+            'clearing a cover never deletes its original',
+          );
+          assert.equal(
+            (await readdir(vaultPaths().objects)).length,
+            objects,
+            'choosing a cover does not copy image bytes',
+          );
+        } finally {
+          sessionFromCookie(cookie).unlockedFolders.delete(folderId);
+          for (const id of [imageId, outsideId, videoId])
+            repo.remove('file', id);
+          repo.remove('folder', folderId);
+          repo.remove('folder', otherId);
+        }
+      },
+    );
+    await t.test(
       'protected folder access and discovery remain private',
       async () => {
         const folderResponse = await localRequest(

@@ -141,14 +141,19 @@ export function VirtualGrid<T extends { id: string }>({
   className,
   children,
   estimateHeight = 280,
+  minimumWidth,
 }: {
   items: T[];
   className: string;
   children: (item: T, index: number) => ReactNode;
   estimateHeight?: number;
+  minimumWidth?: number;
 }) {
   const { ref, width, minimum, gap } = useListGeometry();
-  const columns = Math.max(1, Math.floor((width + gap) / (minimum + gap)));
+  const columns = Math.max(
+    1,
+    Math.floor((width + gap) / ((minimumWidth ?? minimum) + gap)),
+  );
   const rows: T[][] = [];
   for (let index = 0; index < items.length; index += columns)
     rows.push(items.slice(index, index + columns));

@@ -15,6 +15,7 @@ import { splitFileName } from '@/lib/file-name';
 import type { LocalSession } from '@/security/local-session';
 import type { LocalFile, LocalFolder } from './models';
 import { storage as localStorage } from '@/storage';
+import { rasterTypes } from '@/lib/file-types';
 
 async function deleteFile(file: LocalFile) {
   await localStorage.remove(file.r2ObjectKey);
@@ -43,6 +44,30 @@ async function deleteFile(file: LocalFile) {
 export async function localFileMutation(raw: unknown, session: LocalSession) {
   const input = fileMutation.parse(raw),
     now = new Date().toISOString();
+  if (input.operation === 'folder-cover') {
+    assertDestination(input.id, session);
+    const folder = folderPath(input.id).at(-1)!;
+    if (input.fileId) {
+      const image = fileById(input.fileId, session);
+      if (
+        image.folderId !== folder.id ||
+        !rasterTypes.includes(image.mimeType) ||
+        (image.externalMedia && image.externalMedia.kind !== 'image')
+      )
+        throw new LocalError(
+          400,
+          'INVALID_FOLDER_COVER',
+          'Choose an image currently inside this folder.',
+        );
+    }
+    repo.put('folder', {
+      ...folder,
+      coverFileId: input.fileId,
+      updatedAt: now,
+    });
+    activity('folder_cover_updated');
+    return { success: true };
+  }
   if (input.operation === 'rename') {
     const file = fileById(input.id, session);
     if (

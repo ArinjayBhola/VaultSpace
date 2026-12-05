@@ -27,6 +27,12 @@ export type VaultFile = {
 };
 export type VaultFolder = {
   itemCount?: number | null;
+  coverFile?: Pick<
+    VaultFile,
+    'id' | 'thumbnailVersion' | 'processingStatus'
+  > | null;
+  canSetCover?: boolean;
+  hasCustomCover?: boolean;
   protected: boolean;
   locked: boolean;
   purgeRequestedAt: string | null;
@@ -45,6 +51,10 @@ export type Collection = {
   count: number;
 };
 export type FileResponse = {
+  currentFolder?: Pick<
+    VaultFolder,
+    'id' | 'name' | 'canSetCover' | 'coverFile' | 'hasCustomCover'
+  >;
   lockedFolder?: { id: string; name: string };
   fileTypes: { value: string; label: string; count: number }[];
   cleanup: {

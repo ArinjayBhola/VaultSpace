@@ -11,6 +11,7 @@ export type LocalFile = VaultFile & {
   deletionRootId: string | null;
 };
 export type LocalFolder = VaultFolder & {
+  coverFileId?: string | null;
   passwordHash: string | null;
   deletionRootId: string | null;
 };

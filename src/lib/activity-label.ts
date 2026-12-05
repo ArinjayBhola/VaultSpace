@@ -17,6 +17,7 @@ export function activityLabel(event: string) {
     processing_failed: 'File preparation needs attention',
     collection_created: 'Created a collection',
     folder_created: 'Created a folder',
+    folder_cover_updated: 'Updated a folder cover',
   };
   return (
     labels[event] ??

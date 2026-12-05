@@ -2,7 +2,7 @@
 import { useDateFormatter } from '@/hooks/use-date-formatter';
 import { FolderUnlock } from './unlock';
 import { useQuery } from '@tanstack/react-query';
-import { Folder } from 'lucide-react';
+import { FolderCover } from './cover';
 import type { VaultFolder, FileResponse } from '@/types';
 import { api } from '@/lib/client';
 export function FolderDetails({ folder }: { folder: VaultFolder }) {
@@ -15,7 +15,9 @@ export function FolderDetails({ folder }: { folder: VaultFolder }) {
   if (data?.lockedFolder) return <FolderUnlock folder={data.lockedFolder} />;
   return (
     <>
-      <Folder size={42} color="#d6a843" style={{ margin: '20px 0' }} />
+      <div style={{ margin: '20px 0' }}>
+        <FolderCover folder={folder} size={80} />
+      </div>
       <h3>{folder.name}</h3>
       <p
         className="muted"

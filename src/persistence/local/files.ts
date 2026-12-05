@@ -224,6 +224,7 @@ export function localWorkspace(
     );
   });
   const allFolders = repo.list<LocalFolder>('folder');
+  const filesById = new Map(all.map((file) => [file.id, file]));
   const itemCounts = new Map<string, number>();
   for (const file of all)
     if (!file.deletedAt && file.folderId)
@@ -245,6 +246,36 @@ export function localWorkspace(
     )
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return {
+    currentFolder: query.folder
+      ? (() => {
+          const folder = allFolders.find((entry) => entry.id === query.folder);
+          if (!folder || folder.deletedAt) return undefined;
+          const image = folder.coverFileId
+            ? filesById.get(folder.coverFileId)
+            : undefined;
+          const cover =
+            image &&
+            image.folderId === folder.id &&
+            !image.deletedAt &&
+            rasterTypes.includes(image.mimeType) &&
+            (!image.externalMedia || image.externalMedia.kind === 'image')
+              ? image
+              : null;
+          return {
+            id: folder.id,
+            name: folder.name,
+            canSetCover: true,
+            hasCustomCover: Boolean(folder.coverFileId),
+            coverFile: cover
+              ? {
+                  id: cover.id,
+                  thumbnailVersion: cover.processingVersion,
+                  processingStatus: cover.processingStatus,
+                }
+              : null,
+          };
+        })()
+      : undefined,
     files: files
       .slice((query.page - 1) * query.limit, query.page * query.limit)
       .map(visibleFile),
@@ -256,16 +287,43 @@ export function localWorkspace(
         (query.folderPage - 1) * query.folderLimit,
         query.folderPage * query.folderLimit,
       )
-      .map((f) => ({
-        ...f,
-        passwordHash: undefined,
-        protected: Boolean(f.passwordHash),
-        locked: Boolean(f.passwordHash && !session.unlockedFolders.has(f.id)),
-        itemCount:
-          f.passwordHash && !session.unlockedFolders.has(f.id)
-            ? null
-            : (itemCounts.get(f.id) ?? 0),
-      })),
+      .map((f) => {
+        const locked = Boolean(
+          f.passwordHash && !session.unlockedFolders.has(f.id),
+        );
+        const image =
+          !locked && !f.deletedAt && f.coverFileId
+            ? filesById.get(f.coverFileId)
+            : undefined;
+        const cover =
+          image &&
+          image.folderId === f.id &&
+          !image.deletedAt &&
+          rasterTypes.includes(image.mimeType) &&
+          (!image.externalMedia || image.externalMedia.kind === 'image')
+            ? image
+            : null;
+        return {
+          ...f,
+          passwordHash: undefined,
+          coverFileId: undefined,
+          canSetCover: true,
+          hasCustomCover: !locked && !f.deletedAt && Boolean(f.coverFileId),
+          coverFile: cover
+            ? {
+                id: cover.id,
+                thumbnailVersion: cover.processingVersion,
+                processingStatus: cover.processingStatus,
+              }
+            : null,
+          protected: Boolean(f.passwordHash),
+          locked,
+          itemCount:
+            f.passwordHash && !session.unlockedFolders.has(f.id)
+              ? null
+              : (itemCounts.get(f.id) ?? 0),
+        };
+      }),
     folderCount: folders.length,
     collections: [],
     collectionCount: 0,

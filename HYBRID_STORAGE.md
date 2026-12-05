@@ -97,6 +97,13 @@ links can generate a browser-captured thumbnail when the source permits cross-or
 frame access; that thumbnail is stored encrypted locally while the original stays
 remote. Hosted players render without Better Auth/cloud configuration. Custom
 media-provider configuration is currently Cloud-only.
+
+Folder cards show active files plus immediate subfolders as their item count.
+Locked folders hide counts. In Local mode, Choose cover image on a folder's menu
+can select an existing image from that folder, including an image link, or restore
+the folder icon. The selection is stored in SQLCipher and does not copy the image.
+Locked folders hide their cover, and moving or trashing the image falls back to
+the folder icon. No schema migration or vault reset is required.
 Local share links work on the same computer, or through its enabled HTTPS phone gateway, while the vault is unlocked;
 they are not internet-hosted links. Local metadata filtering occurs in the
 repository's in-memory query layer; very large libraries will need indexed SQL

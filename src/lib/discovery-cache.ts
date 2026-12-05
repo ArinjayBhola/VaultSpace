@@ -8,6 +8,7 @@ const discoveryKeys = new Set([
   'shares',
   'folder-picker',
   'folder-details',
+  'folder-cover-picker',
 ]);
 
 export async function refreshDiscoveryAfterMove(client: QueryClient) {
