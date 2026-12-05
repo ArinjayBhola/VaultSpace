@@ -20,7 +20,7 @@ export function VideoThumbnail({ file }: { file: VaultFile }) {
     if (
       !element ||
       file.hasThumbnail ||
-      file.externalMedia ||
+      (file.externalMedia && !file.canCaptureThumbnail) ||
       file.mimeType === LINKED_VIDEO_MIME
     )
       return;

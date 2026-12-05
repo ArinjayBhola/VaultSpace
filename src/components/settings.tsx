@@ -23,6 +23,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { MediaProviderSettings } from '@/components/media-provider-settings';
 import { StorageModeSettings } from '@/components/settings/storage-mode';
 import { ThemeSettings } from '@/components/settings/theme-settings';
+import { PhoneAccess } from '@/components/settings/phone-access';
 import { Link2 } from 'lucide-react';
 import {
   DEFAULT_TRASH_RETENTION_DAYS,
@@ -535,6 +536,7 @@ function SettingsForm({ data }: { data: SettingsResponse }) {
             </div>
           ))}
         </section>
+        {data.mode === 'local' && section === 'security' && <PhoneAccess />}
       </div>
       <Dialog
         open={Boolean(retentionConfirmation)}

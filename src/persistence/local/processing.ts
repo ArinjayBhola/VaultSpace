@@ -8,7 +8,11 @@ import { deleteFile } from './mutations';
 import type { LocalFile, LocalFolder, LocalUpload } from './models';
 import { z } from 'zod';
 export async function captureThumbnail(request: Request, file: LocalFile) {
-  if (request.method !== 'POST' || !file.mimeType.startsWith('video/'))
+  if (
+    request.method !== 'POST' ||
+    !file.mimeType.startsWith('video/') ||
+    (file.externalMedia && file.externalMedia.kind !== 'video')
+  )
     throw new LocalError(
       400,
       'NOT_VIDEO',

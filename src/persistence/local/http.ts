@@ -24,6 +24,7 @@ import { verifyPassword } from 'better-auth/crypto';
 import { localImportLink } from './external-links';
 import { externalLinkResponse } from '@/lib/external-link-response';
 import { downloadLinkedVideo } from '@/lib/linked-video-page';
+import { localRequestOrigin } from '@/security/local-network';
 
 export async function boundedJSON(request: Request) {
   if (!request.headers.get('content-type')?.includes('application/json'))
@@ -54,18 +55,16 @@ export async function boundedJSON(request: Request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
 }
 export function localOrigin(request: Request) {
-  const url = new URL(request.url);
-  // Next's internal request URL can use localhost even when the browser used
-  // 127.0.0.1. Validate the actual Host and Origin together; never forwarded headers.
-  const actual = new URL(
-    `${url.protocol}//${request.headers.get('host') ?? url.host}`,
-  );
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(actual.hostname))
+  let actual: string;
+  try {
+    actual = localRequestOrigin(request);
+  } catch {
     throw new LocalError(
       403,
       'LOCAL_ONLY',
-      'Local mode accepts loopback requests only.',
+      'Use the configured secure phone address.',
     );
+  }
   if (request.headers.get('sec-fetch-site') === 'cross-site')
     throw new LocalError(
       403,
@@ -74,7 +73,7 @@ export function localOrigin(request: Request) {
     );
   if (
     !['GET', 'HEAD'].includes(request.method) &&
-    request.headers.get('origin') !== actual.origin
+    request.headers.get('origin') !== actual
   )
     throw new LocalError(
       403,
@@ -210,7 +209,6 @@ export async function localRequest(request: Request): Promise<Response> {
         return json({
           file: {
             ...file,
-            hasThumbnail: Boolean(file.thumbnailKey),
             thumbnailVersion: file.processingVersion,
           },
           processingError:
@@ -222,7 +220,11 @@ export async function localRequest(request: Request): Promise<Response> {
         return json(await captureThumbnail(request, file));
       }
       const thumbnail = url.searchParams.get('thumbnail') === '1';
-      if (file.externalMedia && file.sourceUrl) {
+      if (
+        file.externalMedia &&
+        file.sourceUrl &&
+        !(thumbnail && file.thumbnailKey)
+      ) {
         repo.put('file', { ...file, lastAccessedAt: new Date().toISOString() });
         if (
           operation === 'download' ||
@@ -235,6 +237,7 @@ export async function localRequest(request: Request): Promise<Response> {
           file.displayName,
           new Headers({ 'Cache-Control': 'no-store', Vary: 'Cookie' }),
           thumbnail,
+          localRequestOrigin(request),
         );
       }
       const object = await localStorage.read(

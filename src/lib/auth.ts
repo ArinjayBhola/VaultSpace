@@ -62,6 +62,10 @@ export const ownerSession = cache(async () => {
   const requestHeaders = await headers();
   if (isLocalMode()) {
     try {
+      const { localRequestOrigin } = await import('@/security/local-network');
+      localRequestOrigin(
+        new Request('http://localhost', { headers: requestHeaders }),
+      );
       const { sessionFromCookie } = await import('@/security/local-session');
       const { localOwner } = await import('@/persistence/local/local-auth');
       const session = sessionFromCookie(requestHeaders.get('cookie'));

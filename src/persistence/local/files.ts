@@ -81,12 +81,17 @@ export function fileById(
   )
     throw new LocalError(404, 'NOT_FOUND', 'File not found.');
   assertFolder(file.folderId, session);
-  return { ...file, folderProtected: folderProtected(file.folderId) };
+  return visibleFile(file);
 }
 export function visibleFile(file: LocalFile) {
   return {
     ...file,
-    hasThumbnail: Boolean(file.thumbnailKey),
+    hasThumbnail: Boolean(
+      file.thumbnailKey ||
+      file.externalMedia?.kind === 'image' ||
+      file.externalMedia?.posterUrl,
+    ),
+    canCaptureThumbnail: file.externalMedia?.kind === 'video',
     thumbnailVersion: file.processingVersion,
     folderProtected: folderProtected(file.folderId),
     activeShareCount: 0,
@@ -202,25 +207,19 @@ export function localWorkspace(
   if (query.before) files = files.filter((f) => f.createdAt <= query.before!);
   if (query.status)
     files = files.filter((f) => f.processingStatus === query.status);
-  const collections = repo
-    .list<Collection>('collection')
-    .map((c) => ({
-      ...c,
-      count: repo
-        .list<{ id: string; collectionId: string; fileId: string }>(
-          'membership',
-        )
-        .filter(
-          (m) =>
-            m.collectionId === c.id &&
-            all.some(
-              (f) =>
-                f.id === m.fileId &&
-                !f.deletedAt &&
-                !folderProtected(f.folderId),
-            ),
-        ).length,
-    }));
+  const collections = repo.list<Collection>('collection').map((c) => ({
+    ...c,
+    count: repo
+      .list<{ id: string; collectionId: string; fileId: string }>('membership')
+      .filter(
+        (m) =>
+          m.collectionId === c.id &&
+          all.some(
+            (f) =>
+              f.id === m.fileId && !f.deletedAt && !folderProtected(f.folderId),
+          ),
+      ).length,
+  }));
   if (query.collection) {
     const ids = new Set(
       repo

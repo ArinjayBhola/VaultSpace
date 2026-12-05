@@ -24,6 +24,8 @@ import {
   lockLocalVault,
   createLocalSession,
   localCookie,
+  sessionFromCookie,
+  unlockedVault,
 } from '../src/security/local-session';
 import { localRepository as repo } from '../src/persistence/local/repository';
 import { openSqlCipher } from '../src/persistence/local/connection';
@@ -42,6 +44,48 @@ import { eraseLocalVaultData } from '../src/features/vault/switch-service';
 import { resetCloudData } from '../src/features/vault/reset-coordinator';
 import { undoFileAction } from '../src/features/files/undo-service';
 import { rememberUndo, consumeUndo } from '../src/features/files/undo-store';
+import { linkedVideoPage } from '../src/lib/linked-video-page';
+
+test('embedded player pages work without cloud configuration and reject self embeds', () => {
+  const previous = process.env.BETTER_AUTH_URL;
+  delete process.env.BETTER_AUTH_URL;
+  const descriptor = {
+    version: 1,
+    embedUrl: 'https://www.youtube.com/embed/YE7VzlLtp-4',
+    sourceUrl: 'https://www.youtube.com/watch?v=YE7VzlLtp-4',
+    title: 'Big Buck Bunny',
+    provider: 'YouTube',
+  };
+  try {
+    assert.equal(
+      linkedVideoPage(JSON.stringify(descriptor), new Headers()).status,
+      200,
+    );
+    assert.throws(
+      () =>
+        linkedVideoPage(
+          JSON.stringify(descriptor),
+          new Headers(),
+          'https://www.youtube.com',
+        ),
+      /Invalid external player/,
+    );
+    assert.throws(
+      () =>
+        linkedVideoPage(
+          JSON.stringify({
+            ...descriptor,
+            embedUrl: 'http://www.youtube.com/embed/YE7VzlLtp-4',
+          }),
+          new Headers(),
+        ),
+      /Invalid external player/,
+    );
+  } finally {
+    if (previous === undefined) delete process.env.BETTER_AUTH_URL;
+    else process.env.BETTER_AUTH_URL = previous;
+  }
+});
 
 test('mode resolution honors deployment, override, environment, and default', () => {
   assert.equal(resolveMode({}).mode, 'cloud');
@@ -323,11 +367,121 @@ test('encrypted local vault and API lifecycle', async (t) => {
         assert.equal(image.status, 302);
         assert.equal(image.headers.get('Location'), source);
         const gallery = await localRequest(request('/api/files?view=gallery'));
-        assert.ok(
-          (await gallery.json()).files.some(
-            (item: { id: string }) => item.id === file.id,
+        const imageEntry = (await gallery.json()).files.find(
+          (item: { id: string }) => item.id === file.id,
+        );
+        assert.equal(
+          imageEntry.hasThumbnail,
+          true,
+          'external images expose their remote thumbnail',
+        );
+
+        repo.put('file', {
+          ...file,
+          sourceUrl: 'https://www.youtube.com/watch?v=YE7VzlLtp-4',
+          mimeType: 'video/x-vaultspace-embed',
+          externalMedia: {
+            kind: 'embed',
+            url: 'https://www.youtube.com/embed/YE7VzlLtp-4',
+            posterUrl: 'https://i.ytimg.com/vi/YE7VzlLtp-4/hqdefault.jpg',
+            provider: 'YouTube',
+          },
+        });
+        const embedded = await localRequest(
+          request(`/api/files/${file.id}/content`),
+        );
+        assert.equal(embedded.status, 200, await embedded.clone().text());
+        assert.match(
+          await embedded.text(),
+          /https:\/\/www.youtube.com\/embed\/YE7VzlLtp-4/,
+        );
+        const detail = (
+          await (await localRequest(request(`/api/files/${file.id}`))).json()
+        ).file;
+        assert.equal(
+          detail.hasThumbnail,
+          true,
+          'provider posters appear in local file details',
+        );
+        const poster = await localRequest(
+          request(`/api/files/${file.id}/content?thumbnail=1`),
+        );
+        assert.equal(poster.status, 302);
+        assert.equal(
+          poster.headers.get('Location'),
+          'https://i.ytimg.com/vi/YE7VzlLtp-4/hqdefault.jpg',
+        );
+
+        const videoUrl =
+          'https://developer.mozilla.org/shared-assets/videos/flower.mp4';
+        repo.put('file', {
+          ...file,
+          sourceUrl: videoUrl,
+          mimeType: 'video/mp4',
+          originalFilename: 'flower.mp4',
+          extension: 'mp4',
+          externalMedia: {
+            kind: 'video',
+            url: videoUrl,
+            mimeType: 'video/mp4',
+          },
+        });
+        const beforeCapture = (
+          await (await localRequest(request(`/api/files/${file.id}`))).json()
+        ).file;
+        assert.equal(beforeCapture.hasThumbnail, false);
+        assert.equal(beforeCapture.canCaptureThumbnail, true);
+        const { default: sharp } = await import('sharp');
+        const frame = await sharp({
+          create: { width: 4, height: 4, channels: 3, background: '#437c98' },
+        })
+          .jpeg()
+          .toBuffer();
+        const captured = await localRequest(
+          new Request(
+            `http://localhost:3000/api/files/${file.id}/thumbnail?width=4&height=4`,
+            {
+              method: 'POST',
+              headers: {
+                cookie,
+                origin: 'http://localhost:3000',
+                'content-type': 'image/jpeg',
+              },
+              body: new Uint8Array(frame),
+            },
           ),
         );
+        assert.equal(captured.status, 200, await captured.clone().text());
+        const thumbnail = await localRequest(
+          request(`/api/files/${file.id}/content?thumbnail=1`),
+        );
+        assert.equal(
+          thumbnail.status,
+          200,
+          'captured local thumbnails override the remote poster path',
+        );
+        assert.equal(thumbnail.headers.get('Content-Type'), 'image/webp');
+        const webp = Buffer.from(await thumbnail.arrayBuffer());
+        assert.equal(webp.subarray(8, 12).toString(), 'WEBP');
+        assert.equal(
+          (await (await localRequest(request(`/api/files/${file.id}`))).json())
+            .file.hasThumbnail,
+          true,
+        );
+        const original = await localRequest(
+          request(`/api/files/${file.id}/content`),
+        );
+        assert.equal(
+          original.headers.get('Location'),
+          videoUrl,
+          'the original stays remote',
+        );
+        for (const entry of await readdir(vaultPaths().objects))
+          assert.equal(
+            (await readFile(join(vaultPaths().objects, entry))).includes(webp),
+            false,
+            'captured thumbnail is encrypted at rest',
+          );
         const missingFolder = await localRequest(
           request('/api/files/import', {
             url: source,
@@ -384,6 +538,109 @@ test('encrypted local vault and API lifecycle', async (t) => {
           (await localRequest(request('/api/settings'))).status,
           200,
         );
+      },
+    );
+    await t.test(
+      'device sign-out keeps other sessions; lock-all revokes every device',
+      async () => {
+        const phone = localCookie(
+          createLocalSession('local-owner', 'phone').token,
+        ).split(';')[0];
+        const state = unlockedVault(false);
+        const touched = state.touched;
+        sessionFromCookie(phone, false);
+        assert.equal(
+          state.touched,
+          touched,
+          'session checks do not extend inactivity',
+        );
+        const response = await localRequest(request('/api/auth/sign-out', {}));
+        assert.equal(response.status, 200);
+        assert.throws(() => sessionFromCookie(cookie));
+        assert.equal(sessionFromCookie(phone).userId, 'local-owner');
+        cookie = phone;
+        const sessions = await (
+          await localRequest(request('/api/auth/list-sessions'))
+        ).json();
+        assert.ok(
+          sessions.every(
+            (s: { token: string }) =>
+              s.token !== sessionFromCookie(phone).token,
+          ),
+        );
+        const locked = await vaultPost(
+          request('/api/vault', { action: 'lock' }),
+        );
+        assert.equal(locked.status, 200);
+        assert.throws(() => sessionFromCookie(phone));
+        await unlockVault('a different strong master password');
+        cookie = localCookie(
+          createLocalSession('local-owner', 'test').token,
+        ).split(';')[0];
+      },
+    );
+    await t.test(
+      'LAN access requires the HTTPS gateway secret and exact origin',
+      async () => {
+        const previousOrigin = process.env.VAULTSPACE_MOBILE_ORIGIN;
+        const previousToken = process.env.VAULTSPACE_GATEWAY_TOKEN;
+        const origin = 'https://192.168.1.59:43128';
+        process.env.VAULTSPACE_MOBILE_ORIGIN = origin;
+        process.env.VAULTSPACE_GATEWAY_TOKEN = 'a'.repeat(64);
+        try {
+          const mobile = (
+            token: string,
+            source = origin,
+            path = '/api/settings',
+            body?: unknown,
+          ) =>
+            new Request('http://localhost:3000' + path, {
+              method: body ? 'POST' : 'GET',
+              headers: {
+                host: '192.168.1.59:43128',
+                cookie,
+                origin: source,
+                'x-vaultspace-gateway': token,
+                'content-type': 'application/json',
+              },
+              body: body ? JSON.stringify(body) : undefined,
+            });
+          assert.equal((await localRequest(mobile('wrong'))).status, 403);
+          assert.equal(
+            (
+              await localRequest(
+                mobile(
+                  'a'.repeat(64),
+                  'https://evil.example',
+                  '/api/settings',
+                  {},
+                ),
+              )
+            ).status,
+            403,
+          );
+          assert.equal(
+            (await localRequest(mobile('a'.repeat(64)))).status,
+            200,
+          );
+          assert.equal(
+            (
+              await vaultPost(
+                mobile('a'.repeat(64), origin, '/api/vault', {
+                  action: 'initialize-local',
+                }),
+              )
+            ).status,
+            403,
+          );
+        } finally {
+          if (previousOrigin === undefined)
+            delete process.env.VAULTSPACE_MOBILE_ORIGIN;
+          else process.env.VAULTSPACE_MOBILE_ORIGIN = previousOrigin;
+          if (previousToken === undefined)
+            delete process.env.VAULTSPACE_GATEWAY_TOKEN;
+          else process.env.VAULTSPACE_GATEWAY_TOKEN = previousToken;
+        }
       },
     );
     await t.test(

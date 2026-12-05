@@ -15,3 +15,4 @@ audit-production.json
 # Runtime data belongs outside the repository; guard accidental local placement.
 .vaultspace/
 vaultspace-data/
+dist/windows/

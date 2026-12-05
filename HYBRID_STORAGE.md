@@ -13,6 +13,23 @@ Do not rely on automatic detection for arbitrary self-hosted servers.
 
 ## Running locally
 
+For the portable Windows launcher, run `npm run build:windows` on Windows x64
+with Node 24. The executable is `dist/windows/VaultSpace/VaultSpace.exe`; keep
+its `app`, `runtime`, icon, and `launcher.json` alongside it. The launcher binds
+to `127.0.0.1:43127`, opens the browser, and stays in the system tray. Its default
+data location is `vaultspace-data` inside the project directory on D:, separate
+from the generated release. On this laptop that is
+`D:\oiqbcnloaskbcjwhdjkmc\Project\VaultSpace\vaultspace-data`. It rejects C:
+data paths and does not move any existing vault from C:. The ordinary web app's
+default data location below remains unchanged.
+
+`npm run test:windows` tests the executable and packaged server using isolated
+test data on D:. Windows application control can block the unsigned executable;
+a trusted signature or policy approval is then required. On those devices,
+`npm run test:windows -- --server-only` can verify the bundled Node runtime,
+SQLCipher, encrypted files, and lock/unlock lifecycle without testing the launcher
+UI. See `desktop/windows/README.txt` for tray controls and configuration.
+
 Use Node 24.7 or newer in the Node 24 line. Install dependencies with `npm ci`.
 The optional `@signalapp/sqlcipher` dependency must be installed for Local mode;
 its Windows x64 native build was exercised during implementation. Unsupported
@@ -25,7 +42,8 @@ secrets are required. A fresh installation with no configured database can also
 choose Local from the setup screen. Existing configured Neon resources are
 treated as an existing Cloud vault and require the confirmed reset flow.
 
-Local API requests accept loopback hosts only. Run one local server process per
+The Next.js server stays bound to loopback. The optional phone gateway described
+below accepts authenticated HTTPS requests from the same private subnet. Run one local server process per
 vault; a process lease rejects a second server and recovers stale leases after
 10 seconds. This is not a multi-worker/serverless local deployment. Keep the process
 bound to loopback. Native SQLCipher is loaded only when a vault is unlocked.
@@ -68,13 +86,18 @@ with authenticated local PUT endpoints instead of S3 URLs.
 Local sign-in is master-password unlock with in-memory, random HttpOnly session
 tokens. Cloud continues using Better Auth. Keys are not saved in cookies, config,
 environment variables, or browser storage. Lock, restart, and 15 minutes without
-server activity require unlocking again. Signing out locks the local vault.
+server activity require unlocking again. Sign out ends only the current device's
+session. Lock all devices closes SQLCipher and clears every session and the keyring.
 Changing the local password rewraps its key and revokes other sessions.
 
 Local mode supports image, video, and webpage links using the shared URL resolver.
 Link metadata is encrypted in SQLCipher; previews load from the original website
-and require internet. Custom media-provider configuration is currently Cloud-only.
-Local share links work only on the same computer while the vault is unlocked;
+and require internet. Provider posters appear as remote thumbnails. Direct video
+links can generate a browser-captured thumbnail when the source permits cross-origin
+frame access; that thumbnail is stored encrypted locally while the original stays
+remote. Hosted players render without Better Auth/cloud configuration. Custom
+media-provider configuration is currently Cloud-only.
+Local share links work on the same computer, or through its enabled HTTPS phone gateway, while the vault is unlocked;
 they are not internet-hosted links. Local metadata filtering occurs in the
 repository's in-memory query layer; very large libraries will need indexed SQL
 query implementations for better performance.
@@ -83,6 +106,49 @@ Encryption hides content, not file counts, approximate lengths, timestamps, or
 format identifiers. Plaintext exists in process/browser memory while in use.
 Operating-system swap, crash dumps, browser downloads, and independent backups
 are outside application encryption. There is no lost-password recovery.
+
+## Phone access on the same Wi-Fi
+
+The Windows launcher starts a loopback app on port 43127 and an HTTPS gateway on
+the laptop's private IPv4 address, port 43128. The gateway accepts only clients
+on that interface's subnet, validates Host and Origin, strips forwarded headers,
+and authenticates itself to the loopback app using an ephemeral server-only token.
+Phone responses use no-store. Vault data remains in the same encrypted laptop vault.
+The laptop must remain awake and running. No internet tunnel or router forwarding is used.
+
+For a source checkout, run `npm run build` then `npm run start:local`.
+Set `VAULTSPACE_HOME` to the existing vault root before starting. Stop its other
+server first. `VAULTSPACE_PHONE_ADDRESS` chooses a specific private interface;
+`VAULTSPACE_PHONE_PORT` overrides the HTTPS port. Set `VAULTSPACE_PHONE_ACCESS=0`
+to disable the gateway. Windows `launcher.json` has `PhoneAccess` and optional
+`PhoneAddress` settings. Restart after the laptop's network address changes.
+
+Open Settings → Security on the laptop. Download its public phone CA certificate,
+transfer it securely to the phone, verify the displayed SHA-256 fingerprint,
+and install/trust it in the phone's certificate settings. On iPhone, also enable
+full trust under General → About → Certificate Trust Settings. Open the displayed
+HTTPS address and sign in using the master password only after the connection is
+trusted. No certificates are automatically installed into operating-system trust stores.
+The CA and TLS private keys live in `runtime/tls` outside the vault data directory,
+restricted to the current Windows user and SYSTEM. These are transport keys;
+the master vault secret remains memory-only. Reusing this directory preserves phone trust.
+
+For Windows Firewall, run the packaged `Enable-PhoneAccess.ps1` from an Administrator
+PowerShell once and mark your trusted home Wi-Fi Private in Windows Settings.
+The rule permits only the bundled Node executable's HTTPS port from LocalSubnet
+on Private networks. It does not change your network category or open Public profiles.
+Changing the release location or port requires rerunning that script.
+
+Each browser signs in separately. Device sign-out and session revocation preserve
+other sessions; lock-all and launcher shutdown close access everywhere. Open tabs
+check for revoked sessions every five seconds and on returning to the foreground;
+these checks do not extend inactivity. Already downloaded copies cannot be recalled.
+Initial vault setup and storage-mode resets remain laptop-only.
+
+`npm run test:local-network` checks TLS trust, ranges, header spoofing, subnet and
+origin restrictions. `node scripts/local-phone-smoke.mjs` exercises the built
+`dist/windows/VaultSpace-Phone` package with an isolated vault and both device sessions.
+Build alongside a running older release with `npm run build:windows -- --side-by-side`.
 
 ## Switching modes
 

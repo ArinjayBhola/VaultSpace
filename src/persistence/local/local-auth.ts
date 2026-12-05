@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { localRepository as repo } from './repository';
 import {
   unlockedVault,
-  lockLocalVault,
+  revokeLocalSession,
   LOCAL_COOKIE,
   type LocalSession,
 } from '@/security/local-session';
@@ -37,6 +37,7 @@ export async function localAuthRequest(
     return json(
       [...unlockedVault().sessions.values()].map((s) => ({
         ...s,
+        token: s.id,
         unlockedFolders: undefined,
       })),
     );
@@ -64,7 +65,7 @@ export async function localAuthRequest(
     return json({ success: true });
   }
   if (path === 'sign-out') {
-    lockLocalVault();
+    revokeLocalSession(session);
     const response = json({ success: true });
     response.headers.set(
       'Set-Cookie',
@@ -83,7 +84,7 @@ export async function localAuthRequest(
       if (
         path === 'revoke-sessions' ||
         (path === 'revoke-other-sessions' && value.id !== session.id) ||
-        (path === 'revoke-session' && value.token === input.token)
+        (path === 'revoke-session' && value.id === input.token)
       )
         unlockedVault().sessions.delete(key);
     return json({ success: true });

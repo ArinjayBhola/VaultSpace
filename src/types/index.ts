@@ -21,6 +21,7 @@ export type VaultFile = {
   width: number | null;
   height: number | null;
   hasThumbnail: boolean;
+  canCaptureThumbnail?: boolean;
   thumbnailVersion?: number;
   relevance: number;
 };

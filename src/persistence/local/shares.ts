@@ -11,6 +11,7 @@ import type { LocalFile } from './models';
 import { attemptBudget } from '@/features/vault/rate-limit';
 import { externalLinkResponse } from '@/lib/external-link-response';
 import { downloadLinkedVideo } from '@/lib/linked-video-page';
+import { localRequestOrigin } from '@/security/local-network';
 type Share = {
   id: string;
   fileId: string;
@@ -36,6 +37,7 @@ const inputSchema = z.discriminatedUnion('action', [
 ]);
 export async function localShares(request: Request, session: LocalSession) {
   const url = new URL(request.url);
+  const origin = localRequestOrigin(request);
   if (request.method === 'GET') {
     const status = url.searchParams.get('status') ?? 'all',
       fileId = url.searchParams.get('fileId'),
@@ -68,7 +70,7 @@ export async function localShares(request: Request, session: LocalSession) {
           active: active(s) && !file.deletedAt,
           activeViewers: 0,
           protected: Boolean(s.passwordHash),
-          url: new URL('/s/' + s.token, url.origin).href,
+          url: new URL('/s/' + s.token, origin).href,
           endedAt: s.revokedAt ?? s.expiresAt,
           visibleUntil: null,
         };
@@ -129,7 +131,7 @@ export async function localShares(request: Request, session: LocalSession) {
     };
     repo.put('share', share);
     activity('share_created', file.id);
-    return { url: new URL('/s/' + share.token, url.origin).href };
+    return { url: new URL('/s/' + share.token, origin).href };
   }
   for (const share of repo
     .list<Share>('share')
@@ -186,7 +188,7 @@ export async function publicShareRequest(request: Request) {
     });
     response.headers.set(
       'Set-Cookie',
-      `${cookieName}=${grant}; Path=/api/public/${token}; HttpOnly; SameSite=Strict; Max-Age=300`,
+      `${cookieName}=${grant}; Path=/api/public/${token}; HttpOnly; SameSite=Strict; Max-Age=300${localRequestOrigin(request).startsWith('https:') ? '; Secure' : ''}`,
     );
     return response;
   }
@@ -216,6 +218,8 @@ export async function publicShareRequest(request: Request) {
       file.sourceUrl,
       file.displayName,
       new Headers({ 'Cache-Control': 'no-store', Vary: 'Cookie' }),
+      false,
+      localRequestOrigin(request),
     );
   }
   const object = await localStorage.read(

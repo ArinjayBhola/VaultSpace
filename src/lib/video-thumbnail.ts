@@ -11,6 +11,7 @@ type VideoFile = {
   originalFilename: string;
   mimeType: string;
   hasThumbnail?: boolean;
+  canCaptureThumbnail?: boolean;
   thumbnailVersion?: number;
 };
 let queue = Promise.resolve();
@@ -45,6 +46,8 @@ export async function captureVideoFrame(source: string | File) {
   video.muted = true;
   video.playsInline = true;
   video.preload = 'metadata';
+  if (typeof source === 'string' && /^https?:\/\//i.test(source))
+    video.crossOrigin = 'anonymous';
   function waitFor(event: string) {
     return new Promise<void>((resolve, reject) => {
       const cleanup = () => {
@@ -124,7 +127,8 @@ export function ensureVideoThumbnail(
 ): Promise<boolean> {
   if (
     file.hasThumbnail ||
-    file.externalMedia ||
+    (file.externalMedia &&
+      (file.externalMedia.kind !== 'video' || !file.canCaptureThumbnail)) ||
     file.mimeType === LINKED_VIDEO_MIME ||
     !isGalleryVideo(file.originalFilename, file.mimeType)
   )
@@ -140,7 +144,10 @@ export function ensureVideoThumbnail(
   const result = queue.then(async () => {
     try {
       const frame = await captureVideoFrame(
-        source ?? `/api/files/${file.id}/content?media=1`,
+        source ??
+          (file.externalMedia?.kind === 'video'
+            ? file.externalMedia.url
+            : `/api/files/${file.id}/content?media=1`),
       );
       const params = new URLSearchParams({
         width: String(frame.width),

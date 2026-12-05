@@ -19,13 +19,17 @@ const escape = (value: string) =>
   );
 
 /** Render only a validated player URL; never execute provider-supplied HTML. */
-export function linkedVideoPage(bytes: string, headers: Headers) {
+export function linkedVideoPage(
+  bytes: string,
+  headers: Headers,
+  appOrigin = process.env.BETTER_AUTH_URL,
+) {
   const descriptor = descriptorSchema.parse(JSON.parse(bytes));
   const player = parseMediaUrl(descriptor.embedUrl);
   const source = parseMediaUrl(descriptor.sourceUrl);
   if (
     player.protocol !== 'https:' ||
-    player.origin === new URL(process.env.BETTER_AUTH_URL!).origin
+    (appOrigin && player.origin === new URL(appOrigin).origin)
   )
     throw new Error('Invalid external player');
   const responseHeaders = new Headers(headers);

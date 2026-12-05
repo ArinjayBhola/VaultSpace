@@ -25,29 +25,70 @@ import { exclusiveVaultOperation } from '@/runtime/lifecycle';
 import { attemptBudget } from '@/features/vault/rate-limit';
 import { switchVault } from '@/features/vault/switch-service';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { isMobileRequest, localRequestOrigin } from '@/security/local-network';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
-export async function GET() {
-  const status = modeStatus();
-  const transition = status.transition
-    ? {
-        from: status.transition.from,
-        to: status.transition.to,
-        notBefore: status.transition.notBefore,
-      }
-    : undefined;
-  return json({
-    ...status,
-    transition,
-    initialized: !status.forced && localVaultExists(),
-    unlocked: !status.forced && localUnlocked(),
-    canInitializeLocal:
-      !status.forced &&
-      !readRuntimeConfig().active &&
-      !process.env.DATABASE_URL &&
-      !existsSync(vaultPaths().data),
-  });
+export async function GET(request: Request) {
+  try {
+    if (!cloudDeployment()) localOrigin(request);
+    if (
+      !cloudDeployment() &&
+      new URL(request.url).searchParams.has('session')
+    ) {
+      sessionFromCookie(request.headers.get('cookie'), false);
+      return json({ valid: true });
+    }
+    if (
+      !cloudDeployment() &&
+      new URL(request.url).searchParams.has('certificate')
+    ) {
+      sessionFromCookie(request.headers.get('cookie'));
+      if (isMobileRequest(request))
+        return json(
+          { error: { message: 'Download the certificate on your laptop.' } },
+          403,
+        );
+      return new Response(
+        await readFile(
+          join(vaultPaths().root, 'runtime', 'tls', 'phone-ca.cer'),
+        ),
+        {
+          headers: {
+            'Content-Type': 'application/pkix-cert',
+            'Content-Disposition':
+              'attachment; filename="VaultSpace-Phone-CA.cer"',
+            'Cache-Control': 'no-store',
+          },
+        },
+      );
+    }
+    const status = modeStatus();
+    const transition = status.transition
+      ? {
+          from: status.transition.from,
+          to: status.transition.to,
+          notBefore: status.transition.notBefore,
+        }
+      : undefined;
+    return json({
+      ...status,
+      transition,
+      mobileUrl: process.env.VAULTSPACE_MOBILE_ORIGIN ?? null,
+      certificateFingerprint: process.env.VAULTSPACE_CERT_FINGERPRINT ?? null,
+      initialized: !status.forced && localVaultExists(),
+      unlocked: !status.forced && localUnlocked(),
+      canInitializeLocal:
+        !status.forced &&
+        !readRuntimeConfig().active &&
+        !process.env.DATABASE_URL &&
+        !existsSync(vaultPaths().data),
+    });
+  } catch (error) {
+    return localFailure(error);
+  }
 }
 const inputSchema = z.discriminatedUnion('action', [
   z.object({
@@ -86,6 +127,11 @@ export async function POST(request: Request) {
       );
     localOrigin(request);
     const input = inputSchema.parse(await boundedJSON(request));
+    if (isMobileRequest(request) && !['unlock', 'lock'].includes(input.action))
+      return json(
+        { error: { message: 'Set up or reset your vault on the laptop.' } },
+        403,
+      );
     if (input.action === 'switch') {
       const result = await switchVault(request, input.target, input.password),
         response = json(result);
@@ -187,7 +233,10 @@ export async function POST(request: Request) {
       const response = json({ success: true });
       response.headers.set(
         'Set-Cookie',
-        localCookie(session.token, new URL(request.url).protocol === 'https:'),
+        localCookie(
+          session.token,
+          localRequestOrigin(request).startsWith('https:'),
+        ),
       );
       return response;
     });

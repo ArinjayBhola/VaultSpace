@@ -15,6 +15,7 @@ export function externalLinkResponse(
   name: string,
   headers: Headers,
   thumbnail = false,
+  appOrigin?: string,
 ) {
   if (thumbnail || media.kind === 'image' || media.kind === 'video') {
     const target = thumbnail
@@ -43,6 +44,7 @@ export function externalLinkResponse(
         provider: media.provider || new URL(sourceUrl).hostname,
       }),
       headers,
+      appOrigin,
     );
   const responseHeaders = new Headers(headers);
   responseHeaders.set('Content-Type', 'text/html; charset=utf-8');

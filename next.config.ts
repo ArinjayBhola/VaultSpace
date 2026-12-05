@@ -1,6 +1,9 @@
 import type { NextConfig } from 'next';
 import { cloudDeployment } from './src/runtime/mode';
 const config: NextConfig = {
+  // The portable Windows package owns its server; normal cloud builds stay unchanged.
+  output:
+    process.env.VAULTSPACE_WINDOWS_BUILD === '1' ? 'standalone' : undefined,
   logging: { incomingRequests: { ignore: [/\/api\/public\//, /\/s\//] } },
   serverExternalPackages: [
     'sharp',
@@ -8,14 +11,25 @@ const config: NextConfig = {
     '@napi-rs/canvas',
     '@signalapp/sqlcipher',
   ],
-  outputFileTracingExcludes: cloudDeployment()
-    ? {
-        '/*': [
-          './node_modules/@signalapp/sqlcipher*',
-          './node_modules/@signalapp/sqlcipher*/**/*',
-        ],
-      }
-    : undefined,
+  outputFileTracingExcludes:
+    process.env.VAULTSPACE_WINDOWS_BUILD === '1'
+      ? {
+          '/*': [
+            './dist/**/*',
+            './vaultspace-data/**/*',
+            './.vaultspace/**/*',
+            './.git/**/*',
+            './.env*',
+          ],
+        }
+      : cloudDeployment()
+        ? {
+            '/*': [
+              './node_modules/@signalapp/sqlcipher*',
+              './node_modules/@signalapp/sqlcipher*/**/*',
+            ],
+          }
+        : undefined,
   // PDF.js loads its server worker and rendering assets dynamically. They are
   // otherwise absent from the serverless function's dependency trace.
   outputFileTracingIncludes: {

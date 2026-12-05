@@ -94,7 +94,7 @@ export function createLocalSession(userId: string, userAgent: string | null) {
   state.sessions.set(digest(token), session);
   return session;
 }
-export function sessionFromCookie(cookie: string | null) {
+export function sessionFromCookie(cookie: string | null, touch = true) {
   const token = cookie
     ?.split(';')
     .map((v) => v.trim())
@@ -109,8 +109,11 @@ export function sessionFromCookie(cookie: string | null) {
     !timingSafeEqual(Buffer.from(token), Buffer.from(session.token))
   )
     throw new Error('VAULT_LOCKED');
-  state.touched = Date.now();
+  if (touch) state.touched = Date.now();
   return session;
+}
+export function revokeLocalSession(session: LocalSession) {
+  unlockedVault(false).sessions.delete(digest(session.token));
 }
 export function localCookie(token: string, secure = false) {
   return `${LOCAL_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${secure ? '; Secure' : ''}`;

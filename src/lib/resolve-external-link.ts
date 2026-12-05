@@ -18,6 +18,47 @@ import {
 } from './remote-media';
 import type { OEmbedProvider } from './media-provider';
 
+function previewFailure(error: unknown, signal: AbortSignal) {
+  if (signal.aborted) return 'The preview check timed out or was cancelled.';
+  if (error instanceof RemoteMediaError) return error.message;
+  const failure = error as {
+    code?: string;
+    name?: string;
+    cause?: { code?: string };
+  } | null;
+  const code = failure?.code ?? failure?.cause?.code;
+  if (
+    failure?.name === 'TimeoutError' ||
+    ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'].includes(code ?? '')
+  )
+    return 'The source website took too long to respond to the preview check.';
+  if (['ENOTFOUND', 'EAI_AGAIN'].includes(code ?? ''))
+    return 'Your laptop could not look up the source website. Check its internet connection and try again.';
+  if (
+    [
+      'ECONNRESET',
+      'ECONNREFUSED',
+      'EHOSTUNREACH',
+      'ENETUNREACH',
+      'EPIPE',
+    ].includes(code ?? '')
+  )
+    return 'The connection to the source website failed or was closed before the preview check finished.';
+  if (
+    [
+      'CERT_HAS_EXPIRED',
+      'CERT_NOT_YET_VALID',
+      'DEPTH_ZERO_SELF_SIGNED_CERT',
+      'SELF_SIGNED_CERT_IN_CHAIN',
+      'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+      'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+      'ERR_TLS_CERT_ALTNAME_INVALID',
+    ].includes(code ?? '')
+  )
+    return 'Your laptop could not verify the source website’s HTTPS certificate. Check your laptop’s date and time or try again later.';
+  return 'The preview check could not be completed.';
+}
+
 export function bookmarkLink(url: URL) {
   return {
     externalMedia: { kind: 'bookmark', url: url.href } as ExternalMedia,
@@ -93,11 +134,7 @@ export async function prepareExternalLink(
         // An invalid/private target must never gain an unverified media option.
       }
     }
-    const reason = signal.aborted
-      ? 'The preview check timed out or was cancelled.'
-      : error instanceof RemoteMediaError
-        ? error.message
-        : 'The preview check could not be completed.';
+    const reason = previewFailure(error, signal);
     return {
       warning: `${reason} You can still save the URL as a bookmark and open or copy it later. Save the link anyway?`,
     };
