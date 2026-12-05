@@ -2187,9 +2187,11 @@ export function Workspace() {
       <Dialog
         open={Boolean(action)}
         className={
-          action?.type === 'folder-add' || action?.type === 'folder-cover'
-            ? 'file-picker-dialog'
-            : ''
+          action?.type === 'folder-cover'
+            ? 'file-picker-dialog folder-cover-dialog'
+            : action?.type === 'folder-add'
+              ? 'file-picker-dialog'
+              : ''
         }
         onOpenChange={(open) => {
           if (!open && !busy) setAction(null);

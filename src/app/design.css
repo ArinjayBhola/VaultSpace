@@ -2590,6 +2590,35 @@ body {
   flex-wrap: wrap;
 }
 
+.dialog-content.folder-cover-dialog {
+  display: flex;
+  flex-direction: column;
+  height: min(760px, 90dvh);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+.folder-cover-dialog > .dialog-title,
+.folder-cover-dialog > .muted {
+  flex-shrink: 0;
+}
+.folder-cover-picker {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.folder-cover-picker-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.folder-cover-picker-actions {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
 .file-picker-dialog {
   display: flex;
   flex-direction: column;

@@ -58,173 +58,175 @@ export function FolderCoverPicker({
     }
   }
   return (
-    <div>
-      <p>
-        Choose an image already inside <strong>{folder.name}</strong>. The
-        original stays in this folder.
-      </p>
-      {(error || loadError) && (
-        <p className="notice error" role="alert">
-          {error || loadError?.message}
-          {loadError && (
-            <button
-              className="btn"
-              type="button"
-              onClick={() => void refetch()}
-            >
-              Retry
-            </button>
-          )}
+    <div className="folder-cover-picker">
+      <div className="folder-cover-picker-body">
+        <p>
+          Choose an image already inside <strong>{folder.name}</strong>. The
+          original stays in this folder.
         </p>
-      )}
-      {data?.lockedFolder ? (
-        <p className="notice">
-          Close this dialog and unlock the folder before changing its cover.
-        </p>
-      ) : (
-        <>
-          <fieldset
-            disabled={busy}
-            style={{ border: 0, padding: 0, margin: '16px 0' }}
-          >
-            <legend className="muted">Folder cover</legend>
-            <label
-              style={{
-                display: 'flex',
-                gap: 10,
-                alignItems: 'center',
-                padding: '12px 0',
-              }}
+        {(error || loadError) && (
+          <p className="notice error" role="alert">
+            {error || loadError?.message}
+            {loadError && (
+              <button
+                className="btn"
+                type="button"
+                onClick={() => void refetch()}
+              >
+                Retry
+              </button>
+            )}
+          </p>
+        )}
+        {data?.lockedFolder ? (
+          <p className="notice">
+            Close this dialog and unlock the folder before changing its cover.
+          </p>
+        ) : (
+          <>
+            <fieldset
+              disabled={busy}
+              style={{ border: 0, padding: 0, margin: '16px 0' }}
             >
-              <input
-                type="radio"
-                name="folder-cover-image"
-                checked={selected === null}
-                onChange={() => setSelected(null)}
-              />
-              <Folder size={22} />
-              Use folder icon
-            </label>
-            {isPending ? (
-              <p role="status">
-                <LoaderCircle size={16} className="vault-spinner" /> Loading
-                images…
-              </p>
-            ) : data?.files.length ? (
-              <div
+              <legend className="muted">Folder cover</legend>
+              <label
                 style={{
-                  maxHeight: 360,
-                  overflowY: 'auto',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
-                  gap: 12,
-                  padding: 2,
+                  display: 'flex',
+                  gap: 10,
+                  alignItems: 'center',
+                  padding: '12px 0',
                 }}
               >
-                {data.files.map((file) => (
-                  <label
-                    key={file.id}
-                    className="card"
-                    style={{
-                      padding: 8,
-                      minWidth: 0,
-                      cursor: 'pointer',
-                      borderColor:
-                        selected === file.id ? 'var(--blue)' : undefined,
-                    }}
-                  >
-                    <img
-                      src={thumbnailUrl(file)}
-                      alt=""
-                      loading="lazy"
+                <input
+                  type="radio"
+                  name="folder-cover-image"
+                  checked={selected === null}
+                  onChange={() => setSelected(null)}
+                />
+                <Folder size={22} />
+                Use folder icon
+              </label>
+              {isPending ? (
+                <p role="status">
+                  <LoaderCircle size={16} className="vault-spinner" /> Loading
+                  images…
+                </p>
+              ) : data?.files.length ? (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns:
+                      'repeat(auto-fill, minmax(120px, 1fr))',
+                    gap: 12,
+                    padding: 2,
+                  }}
+                >
+                  {data.files.map((file) => (
+                    <label
+                      key={file.id}
+                      className="card"
                       style={{
-                        width: '100%',
-                        aspectRatio: '1',
-                        objectFit: 'cover',
-                        borderRadius: 6,
-                      }}
-                    />
-                    <span
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 7,
-                        marginTop: 8,
+                        padding: 8,
+                        minWidth: 0,
+                        cursor: 'pointer',
+                        borderColor:
+                          selected === file.id ? 'var(--blue)' : undefined,
                       }}
                     >
-                      <input
-                        type="radio"
-                        name="folder-cover-image"
-                        aria-label={`Use ${file.displayName} as folder cover`}
-                        checked={selected === file.id}
-                        onChange={() => setSelected(file.id)}
+                      <img
+                        src={thumbnailUrl(file)}
+                        alt=""
+                        loading="lazy"
+                        style={{
+                          width: '100%',
+                          aspectRatio: '1',
+                          objectFit: 'cover',
+                          borderRadius: 6,
+                        }}
                       />
                       <span
                         style={{
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          fontSize: 12,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 7,
+                          marginTop: 8,
                         }}
                       >
-                        {file.displayName}
+                        <input
+                          type="radio"
+                          name="folder-cover-image"
+                          aria-label={`Use ${file.displayName} as folder cover`}
+                          checked={selected === file.id}
+                          onChange={() => setSelected(file.id)}
+                        />
+                        <span
+                          style={{
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            fontSize: 12,
+                          }}
+                        >
+                          {file.displayName}
+                        </span>
                       </span>
-                    </span>
-                  </label>
-                ))}
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                !loadError && (
+                  <p className="muted">
+                    No images in this folder yet. Add an image or an image link
+                    first.
+                  </p>
+                )
+              )}
+            </fieldset>
+            {data && data.count > 30 && (
+              <div className="pagination">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={page <= 1 || busy}
+                  onClick={() => setPage((value) => value - 1)}
+                >
+                  Previous images
+                </button>
+                <span>
+                  Page {page} of {Math.ceil(data.count / 30)}
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={page * 30 >= data.count || busy}
+                  onClick={() => setPage((value) => value + 1)}
+                >
+                  More images
+                </button>
               </div>
-            ) : (
-              !loadError && (
-                <p className="muted">
-                  No images in this folder yet. Add an image or an image link
-                  first.
-                </p>
-              )
             )}
-          </fieldset>
-          {data && data.count > 30 && (
-            <div className="pagination">
-              <button
-                type="button"
-                className="btn"
-                disabled={page <= 1 || busy}
-                onClick={() => setPage((value) => value - 1)}
-              >
-                Previous images
-              </button>
-              <span>
-                Page {page} of {Math.ceil(data.count / 30)}
-              </span>
-              <button
-                type="button"
-                className="btn"
-                disabled={page * 30 >= data.count || busy}
-                onClick={() => setPage((value) => value + 1)}
-              >
-                More images
-              </button>
-            </div>
-          )}
-          <div className="dialog-actions">
-            <button
-              type="button"
-              className="btn"
-              disabled={busy}
-              onClick={onDone}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy || !changed || isPending || Boolean(loadError)}
-              onClick={() => void save()}
-            >
-              {busy ? 'Saving…' : 'Save cover'}
-            </button>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </div>
+      <div className="dialog-actions folder-cover-picker-actions">
+        <button type="button" className="btn" disabled={busy} onClick={onDone}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={
+            busy ||
+            !changed ||
+            isPending ||
+            Boolean(loadError) ||
+            Boolean(data?.lockedFolder)
+          }
+          onClick={() => void save()}
+        >
+          {busy ? 'Saving…' : 'Save cover'}
+        </button>
+      </div>
     </div>
   );
 }
