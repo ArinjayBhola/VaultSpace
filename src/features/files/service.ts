@@ -398,6 +398,7 @@ export async function listFolders(
   parentId: string | null,
   trash = false,
   page = 1,
+  options: { query?: string; global?: boolean; limit?: number } = {},
 ) {
   await assertFolderAccess(ownerId, parentId);
   const access = await folderScope(ownerId);
@@ -423,7 +424,10 @@ export async function listFolders(
         folderParentAccessSQL(access.sessionId),
         folderDiscoverySQL(parentId),
         trash ? isNotNull(folders.deletedAt) : isNull(folders.deletedAt),
-        trash
+        options.query
+          ? sql`${folders.name} ilike ${'%' + options.query.replace(/[%_\\]/g, '\\$&') + '%'}`
+          : undefined,
+        trash || options.global
           ? undefined
           : parentId
             ? eq(folders.parentId, parentId)
@@ -431,8 +435,8 @@ export async function listFolders(
       ),
     )
     .orderBy(desc(folders.createdAt), desc(folders.id))
-    .limit(100)
-    .offset((page - 1) * 100);
+    .limit(options.limit ?? 100)
+    .offset((page - 1) * (options.limit ?? 100));
 }
 export async function listCollections(
   ownerId: string,

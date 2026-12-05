@@ -77,6 +77,11 @@ export async function workspaceData(
       query.folder ?? null,
       query.view === 'trash',
       query.folderPage,
+      {
+        query: query.q,
+        global: query.folderSearch === 'true' && !query.folder,
+        limit: query.folderLimit,
+      },
     ),
     listCollections(
       ownerId,
@@ -92,10 +97,14 @@ export async function workspaceData(
           eq(folders.ownerId, ownerId),
           folderParentAccessSQL(access.sessionId),
           folderDiscoverySQL(query.folder),
+          query.q
+            ? sql`${folders.name} ilike ${'%' + query.q.replace(/[%_\\]/g, '\\$&') + '%'}`
+            : undefined,
           query.view === 'trash'
             ? sql`${folders.deletedAt} is not null`
             : isNull(folders.deletedAt),
-          query.view === 'trash'
+          query.view === 'trash' ||
+            (query.folderSearch === 'true' && !query.folder)
             ? undefined
             : query.folder
               ? eq(folders.parentId, query.folder)

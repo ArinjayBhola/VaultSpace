@@ -27,7 +27,17 @@ import { DateTimePicker } from '@/components/ui/date-picker';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  InfiniteLoader,
+  VirtualGrid,
+  VirtualTableBody,
+} from '@/components/files/virtual-list';
+import {
+  mapFileQuery,
+  mergeFilePages,
+  type FileQueryData,
+} from '@/lib/file-pages';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { motion } from 'motion/react';
 import {
@@ -286,18 +296,42 @@ export function Workspace() {
     router,
   ]);
   const key = fileQuery(pathname, new URLSearchParams(params.toString()));
-  const {
-    data,
-    isPending,
-    error: loadError,
-  } = useQuery({
-    queryKey: ['files', key],
-    queryFn: ({ signal }) =>
-      api<FileResponse>(`/api/files?${key}`, undefined, 'GET', signal),
+  const showFolders =
+    overview ||
+    new URLSearchParams(key).get('view') === 'root' ||
+    trash ||
+    pathname === '/search';
+  const filePages = useInfiniteQuery({
+    queryKey: ['files', 'workspace', key],
+    initialPageParam: 1,
+    initialDataUpdatedAt: () =>
+      queryClient.getQueryState(['files', key])?.dataUpdatedAt,
+    initialData: () => {
+      const initial = queryClient.getQueryData<FileResponse>(['files', key]);
+      return initial ? { pages: [initial], pageParams: [1] } : undefined;
+    },
+    queryFn: ({ signal, pageParam }) => {
+      const query = new URLSearchParams(key);
+      query.set('page', String(pageParam));
+      query.set('folderPage', String(pageParam));
+      return api<FileResponse>(`/api/files?${query}`, undefined, 'GET', signal);
+    },
+    getNextPageParam: (last) =>
+      !overview &&
+      ((!folderGallery && last.page * last.limit < last.count) ||
+        (showFolders && last.page * 30 < last.folderCount))
+        ? last.page + 1
+        : undefined,
     enabled: !special,
     staleTime: QUERY_STALE_TIME,
     refetchInterval: QUERY_STALE_TIME,
   });
+  const data = filePages.data
+    ? mergeFilePages(filePages.data.pages)
+    : undefined;
+  const isPending = filePages.isPending;
+  const loadError = filePages.error;
+  const selectableFiles = data?.files.slice(0, 100) ?? [];
   const hasActiveFilters = fileFilterKeys.some(
     (key) =>
       Boolean(params.get(key)) &&
@@ -334,7 +368,7 @@ export function Workspace() {
         data?.files.length
       ) {
         event.preventDefault();
-        setSelected(data.files.map((file) => file.id));
+        setSelected(data.files.slice(0, 100).map((file) => file.id));
       }
     }
     window.addEventListener('keydown', shortcut);
@@ -350,8 +384,6 @@ export function Workspace() {
     : collectionId
       ? (data?.currentCollection?.description ?? 'Files, thoughtfully grouped.')
       : titles[pathname]?.[1];
-  const showFolders =
-    overview || new URLSearchParams(key).get('view') === 'root' || trash;
   function filter(key: string, value: string) {
     const next = new URLSearchParams(params.toString());
     if (value) next.set(key, value);
@@ -413,20 +445,15 @@ export function Workspace() {
   async function renameFileInline(file: VaultFile, name: string) {
     if (name === file.displayName) return;
     await api('/api/files', { operation: 'rename', id: file.id, name });
-    queryClient.setQueriesData<FileResponse>(
+    queryClient.setQueriesData<FileQueryData>(
       {
         queryKey: ['files'],
         predicate: (query) => query.queryKey[1] !== 'gallery',
       },
       (current) =>
-        current
-          ? {
-              ...current,
-              files: current.files.map((item) =>
-                item.id === file.id ? { ...item, displayName: name } : item,
-              ),
-            }
-          : current,
+        mapFileQuery(current, (item) =>
+          item.id === file.id ? { ...item, displayName: name } : item,
+        ),
     );
     queryClient.setQueryData<{
       file: VaultFile;
@@ -505,51 +532,43 @@ export function Workspace() {
     if (optimistic) for (const id of ids) pendingStars.current.add(id);
     if (optimistic) await queryClient.cancelQueries({ queryKey: ['files'] });
     const previous = optimistic
-      ? queryClient.getQueriesData<FileResponse>({
+      ? queryClient.getQueriesData<FileQueryData>({
           queryKey: ['files'],
           predicate: (query) => query.queryKey[1] !== 'gallery',
         })
       : [];
     if (optimistic)
-      queryClient.setQueriesData<FileResponse>(
+      queryClient.setQueriesData<FileQueryData>(
         {
           queryKey: ['files'],
           predicate: (query) => query.queryKey[1] !== 'gallery',
         },
         (current) =>
-          current
-            ? {
-                ...current,
-                files: current.files.map((file) =>
-                  ids.includes(file.id)
-                    ? {
-                        ...file,
-                        starredAt:
-                          action === 'star' ? new Date().toISOString() : null,
-                      }
-                    : file,
-                ),
-              }
-            : current,
+          mapFileQuery(current, (file) =>
+            ids.includes(file.id)
+              ? {
+                  ...file,
+                  starredAt:
+                    action === 'star' ? new Date().toISOString() : null,
+                }
+              : file,
+          ),
       );
     try {
       await mutate({ operation: 'bulk', ids, action });
     } catch (e) {
       for (const [key, value] of previous)
-        queryClient.setQueryData<FileResponse>(key, (current) =>
-          current
-            ? {
-                ...current,
-                files: current.files.map((file) => {
-                  const original = value?.files.find(
-                    (item) => item.id === file.id,
-                  );
-                  return ids.includes(file.id) && original
-                    ? { ...file, starredAt: original.starredAt }
-                    : file;
-                }),
-              }
-            : current,
+        queryClient.setQueryData<FileQueryData>(key, (current) =>
+          mapFileQuery(current, (file) => {
+            const original = (
+              value && 'pages' in value
+                ? value.pages.flatMap((page) => page.files)
+                : value?.files
+            )?.find((item) => item.id === file.id);
+            return ids.includes(file.id) && original
+              ? { ...file, starredAt: original.starredAt }
+              : file;
+          }),
         );
       setError(e instanceof Error ? e.message : 'Action failed.');
     } finally {
@@ -695,12 +714,12 @@ export function Workspace() {
           Math.max(anchor.current, index) + 1,
         )
         .map((f) => f.id);
-      setSelected((prev) => [...new Set([...prev, ...range])]);
+      setSelected((prev) => [...new Set([...prev, ...range])].slice(0, 100));
     } else {
       setSelected((prev) =>
         prev.includes(file.id)
           ? prev.filter((id) => id !== file.id)
-          : [...prev, file.id],
+          : [...prev, file.id].slice(0, 100),
       );
       anchor.current = index;
     }
@@ -1410,8 +1429,12 @@ export function Workspace() {
                       )}
                     </div>
                     {data?.folders.length ? (
-                      <div className="folder-grid">
-                        {data.folders.map((f) => (
+                      <VirtualGrid
+                        items={data.folders}
+                        className="folder-grid"
+                        estimateHeight={94}
+                      >
+                        {(f) => (
                           <div className="card folder-card" key={f.id}>
                             <Folder
                               size={30}
@@ -1611,8 +1634,8 @@ export function Workspace() {
                               </Menu.Portal>
                             </Menu.Root>
                           </div>
-                        ))}
-                      </div>
+                        )}
+                      </VirtualGrid>
                     ) : (
                       <div
                         className="card"
@@ -1667,40 +1690,6 @@ export function Workspace() {
                     )}
                   </>
                 )}
-              {showFolders && (data?.folderCount ?? 0) > 100 && (
-                <div className="pagination">
-                  <span>{data?.folderCount} folders</span>
-                  <div>
-                    <button
-                      className="btn"
-                      disabled={Number(params.get('folderPage') ?? 1) <= 1}
-                      onClick={() =>
-                        filter(
-                          'folderPage',
-                          String(Number(params.get('folderPage') ?? 1) - 1),
-                        )
-                      }
-                    >
-                      Previous folders
-                    </button>
-                    <button
-                      className="btn"
-                      disabled={
-                        Number(params.get('folderPage') ?? 1) * 100 >=
-                        (data?.folderCount ?? 0)
-                      }
-                      onClick={() =>
-                        filter(
-                          'folderPage',
-                          String(Number(params.get('folderPage') ?? 1) + 1),
-                        )
-                      }
-                    >
-                      More folders
-                    </button>
-                  </div>
-                </div>
-              )}
               {folderGallery && folderId ? (
                 <FolderGallery key={folderId} folderId={folderId} embedded />
               ) : (
@@ -1746,8 +1735,8 @@ export function Workspace() {
                     >
                       <Input
                         className="file-toolbar-search"
-                        aria-label="Search files"
-                        placeholder="Search by file name or type"
+                        aria-label="Search files and folders"
+                        placeholder="Search files and folders by name"
                         value={q}
                         onChange={(event) => setQ(event.target.value)}
                       />
@@ -1998,31 +1987,31 @@ export function Workspace() {
                       <label>
                         <Input
                           type="checkbox"
-                          checked={data.files.every((file) =>
+                          checked={selectableFiles.every((file) =>
                             selected.includes(file.id),
                           )}
                           ref={(node) => {
                             if (node)
                               node.indeterminate =
                                 selected.length > 0 &&
-                                !data.files.every((file) =>
+                                !selectableFiles.every((file) =>
                                   selected.includes(file.id),
                                 );
                           }}
                           onChange={(event) =>
                             setSelected(
                               event.target.checked
-                                ? data.files.map((file) => file.id)
+                                ? data.files
+                                    .slice(0, 100)
+                                    .map((file) => file.id)
                                 : [],
                             )
                           }
                         />
-                        Select this page
+                        Select loaded files (up to 100)
                       </label>
                       <span>
-                        {(data.page - 1) * data.limit + 1}-
-                        {Math.min(data.page * data.limit, data.count)} of{' '}
-                        {data.count} files
+                        {data.files.length} of {data.count} files loaded
                       </span>
                       <span className="selection-keyboard-hint">
                         Ctrl/Cmd+A to select | Esc to clear
@@ -2041,8 +2030,8 @@ export function Workspace() {
                     </div>
                   ) : data?.files.length ? (
                     view === 'grid' ? (
-                      <div className="file-grid">
-                        {data.files.map((f, i) => (
+                      <VirtualGrid items={data.files} className="file-grid">
+                        {(f, i) => (
                           <motion.article
                             initial={{ opacity: 0, y: 4 }}
                             animate={{ opacity: 1, y: 0 }}
@@ -2254,8 +2243,8 @@ export function Workspace() {
                               )}
                             </div>
                           </motion.article>
-                        ))}
-                      </div>
+                        )}
+                      </VirtualGrid>
                     ) : (
                       <div className="card table-wrap">
                         <table>
@@ -2269,8 +2258,8 @@ export function Workspace() {
                               <th aria-label="Actions" />
                             </tr>
                           </thead>
-                          <tbody>
-                            {data.files.map((f, i) => (
+                          <VirtualTableBody items={data.files} columns={6}>
+                            {(f, i) => (
                               <tr
                                 key={f.id}
                                 data-file-id={f.id}
@@ -2356,8 +2345,8 @@ export function Workspace() {
                                 </td>
                                 <td>{fileMenu(f)}</td>
                               </tr>
-                            ))}
-                          </tbody>
+                            )}
+                          </VirtualTableBody>
                         </table>
                       </div>
                     )
@@ -2416,43 +2405,22 @@ export function Workspace() {
                       </div>
                     )
                   )}
-                  {!overview && data && data.count > data.limit && (
-                    <div className="pagination">
-                      <span>
-                        Page {data.page} of {Math.ceil(data.count / data.limit)}{' '}
-                        · {data.count} results
-                      </span>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button
-                          className="btn"
-                          disabled={data.page <= 1}
-                          onClick={() => {
-                            const next = new URLSearchParams(params.toString());
-                            next.set('page', String(data.page - 1));
-                            router.push(`${pathname}?${next}`);
-                            setSelected([]);
-                          }}
-                        >
-                          <ChevronLeft size={15} />
-                          Previous
-                        </button>
-                        <button
-                          className="btn"
-                          disabled={data.page * data.limit >= data.count}
-                          onClick={() => {
-                            const next = new URLSearchParams(params.toString());
-                            next.set('page', String(data.page + 1));
-                            router.push(`${pathname}?${next}`);
-                            setSelected([]);
-                          }}
-                        >
-                          Next
-                          <ChevronRight size={15} />
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </>
+              )}
+              {!overview && !special && !collectionPage && (
+                <InfiniteLoader
+                  hasMore={Boolean(filePages.hasNextPage)}
+                  loading={filePages.isFetchingNextPage}
+                  error={
+                    filePages.isFetchNextPageError
+                      ? filePages.error?.message
+                      : undefined
+                  }
+                  disabled={busy}
+                  load={() =>
+                    void filePages.fetchNextPage({ cancelRefetch: false })
+                  }
+                />
               )}
               {overview && (
                 <div className={`dropzone ${drag ? 'drag' : ''}`}>

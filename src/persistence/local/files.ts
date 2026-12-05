@@ -256,10 +256,12 @@ export function localWorkspace(
     .filter(
       (f) =>
         Boolean(f.deletedAt) === (query.view === 'trash') &&
-        f.parentId === (query.folder ?? null) &&
-        (!folderProtected(f.parentId) || Boolean(query.folder)),
+        ((query.folderSearch === 'true' && !query.folder) ||
+          f.parentId === (query.folder ?? null)) &&
+        (!folderProtected(f.parentId) || Boolean(query.folder)) &&
+        (!query.q || f.name.toLowerCase().includes(query.q.toLowerCase())),
     )
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const filteredCollections = collections.filter((c) =>
     c.name.toLowerCase().includes(query.collectionQuery.toLowerCase()),
   );
@@ -271,7 +273,10 @@ export function localWorkspace(
     page: query.page,
     limit: query.limit,
     folders: folders
-      .slice((query.folderPage - 1) * 24, query.folderPage * 24)
+      .slice(
+        (query.folderPage - 1) * query.folderLimit,
+        query.folderPage * query.folderLimit,
+      )
       .map((f) => ({
         ...f,
         passwordHash: undefined,

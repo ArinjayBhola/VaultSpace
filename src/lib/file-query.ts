@@ -21,7 +21,11 @@ export function fileQuery(pathname: string, search: URLSearchParams) {
                 ? 'root'
                 : 'all';
   query.set('view', view);
-  query.set('limit', pathname === '/' ? '8' : '24');
+  query.set('limit', pathname === '/' ? '8' : '30');
+  query.set('folderLimit', '30');
+  query.set('page', '1');
+  query.set('folderPage', '1');
+  if (pathname === '/search') query.set('folderSearch', 'true');
   if (folder) query.set('folder', folder);
   if (collection) query.set('collection', collection);
   const types = Array.from(

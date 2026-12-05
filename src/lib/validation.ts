@@ -26,6 +26,8 @@ export const searchFilters = z.object({
   collectionPage: z.coerce.number().int().min(1).max(100000).default(1),
   collectionQuery: z.string().max(200).default(''),
   folderPage: z.coerce.number().int().min(1).max(100000).default(1),
+  folderLimit: z.coerce.number().int().min(1).max(100).default(100),
+  folderSearch: z.enum(['true', 'false']).default('false'),
   q: z.string().max(500).default(''),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(24),

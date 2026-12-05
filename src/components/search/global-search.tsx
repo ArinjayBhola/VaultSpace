@@ -12,6 +12,7 @@ import {
   X,
   LoaderCircle,
   ArrowUpRight,
+  Folder,
 } from 'lucide-react';
 import { api } from '@/lib/client';
 import type { VaultFile } from '@/types';
@@ -44,6 +45,7 @@ export function GlobalSearch() {
     queryKey: ['suggestions', debounced],
     queryFn: ({ signal }) =>
       api<{
+        folders: { id: string; name: string; protected: boolean }[];
         files: Pick<
           VaultFile,
           'id' | 'displayName' | 'mimeType' | 'sizeBytes'
@@ -56,15 +58,27 @@ export function GlobalSearch() {
       ),
     enabled: open && debounced.length > 1,
   });
-  function choose(i: number) {
-    const file = data?.files[i];
-    setOpen(false);
-    if (file)
-      router.push(
+  const results = [
+    ...(data?.folders ?? []).map((folder) => ({
+      id: folder.id,
+      name: folder.name,
+      href: `/folders/${folder.id}`,
+      kind: 'folder',
+    })),
+    ...(data?.files ?? []).map((file) => ({
+      id: file.id,
+      name: file.displayName,
+      href:
         file.mimeType === 'application/pdf'
           ? `/documents/${file.id}`
           : `/files/${file.id}`,
-      );
+      kind: file.mimeType === 'application/pdf' ? 'pdf' : 'file',
+    })),
+  ];
+  function choose(i: number) {
+    const result = results[i];
+    setOpen(false);
+    if (result) router.push(result.href);
     else router.push(`/search?q=${encodeURIComponent(q)}`);
   }
   return (
@@ -96,7 +110,7 @@ export function GlobalSearch() {
         aria-activedescendant={
           index >= 0 ? `search-result-${index}` : undefined
         }
-        placeholder="Search by file name or type…"
+        placeholder="Search files and folders…"
         value={q}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -108,9 +122,7 @@ export function GlobalSearch() {
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setIndex((prev) =>
-              Math.min((data?.files.length ?? 0) - 1, prev + 1),
-            );
+            setIndex((prev) => Math.min(results.length - 1, prev + 1));
           }
           if (e.key === 'ArrowUp') {
             e.preventDefault();
@@ -151,7 +163,7 @@ export function GlobalSearch() {
           }}
         >
           <div className="search-suggestion-heading">
-            Search your vault <span>Files &amp; PDF text</span>
+            Search your vault <span>Folders &amp; files</span>
           </div>
           {isFetching && (
             <p
@@ -178,13 +190,13 @@ export function GlobalSearch() {
               {error.message}
             </p>
           )}
-          {data?.files.map((file, i) => (
+          {results.map((result, i) => (
             <button
               type="button"
               id={`search-result-${i}`}
               role="option"
               aria-selected={index === i}
-              key={file.id}
+              key={result.id}
               className="menu-item"
               style={{
                 width: '100%',
@@ -195,7 +207,9 @@ export function GlobalSearch() {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(i)}
             >
-              {file.mimeType === 'application/pdf' ? (
+              {result.kind === 'folder' ? (
+                <Folder size={16} />
+              ) : result.kind === 'pdf' ? (
                 <FileText size={16} />
               ) : (
                 <ImageIcon size={16} />
@@ -207,11 +221,11 @@ export function GlobalSearch() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                {file.displayName}
+                {result.name}
               </span>
             </button>
           ))}
-          {data && !data.files.length && (
+          {data && !results.length && (
             <p
               className="muted"
               style={{
@@ -220,7 +234,7 @@ export function GlobalSearch() {
                 margin: 0,
               }}
             >
-              No matching files.
+              No matching files or folders.
             </p>
           )}
           <button
@@ -238,7 +252,7 @@ export function GlobalSearch() {
               router.push(`/search?q=${encodeURIComponent(q)}`);
             }}
           >
-            See all matching files{' '}
+            See all matching files and folders{' '}
             <ArrowUpRight size={14} style={{ marginLeft: 'auto' }} />
           </button>
         </div>

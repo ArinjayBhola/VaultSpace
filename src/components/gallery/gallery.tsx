@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
+import { InfiniteLoader, VirtualRows } from '@/components/files/virtual-list';
 import {
   useInfiniteQuery,
   useQueryClient,
@@ -79,7 +86,6 @@ export function Gallery({
   const [notice, setNotice] = useState('');
   const client = useQueryClient();
   const { authorize, prompt } = useFolderAuthorization();
-  const sentinel = useRef<HTMLDivElement>(null);
   const gallery = useRef<HTMLDivElement>(null);
   const [galleryWidth, setGalleryWidth] = useState(0);
   useEffect(() => {
@@ -106,7 +112,8 @@ export function Gallery({
         view: 'gallery',
         sort: 'created',
         direction,
-        limit: '100',
+        limit: '30',
+        folderLimit: '1',
         page: String(pageParam),
       });
       if (folderId) {
@@ -126,20 +133,7 @@ export function Gallery({
     staleTime: QUERY_STALE_TIME,
     refetchInterval: dialog?.kind === 'preview' ? false : QUERY_STALE_TIME,
   });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage, isError } = query;
-  useEffect(() => {
-    const element = sentinel.current;
-    if (!element || !hasNextPage || isFetchingNextPage || isError || deleting)
-      return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) void fetchNextPage();
-      },
-      { rootMargin: '600px' },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isError, deleting]);
+  const { fetchNextPage, hasNextPage } = query;
 
   const seen = new Set<string>();
   const files = (query.data?.pages.flatMap((page) => page.files) ?? []).filter(
@@ -149,18 +143,39 @@ export function Gallery({
       return true;
     },
   );
-  const groups = new Map<string, VaultFile[]>();
   const { preview: quickLook } = useQuickLook(
     files,
     selected,
     Boolean(dialog) || deleteMode,
   );
-  for (const file of files) {
-    const day = localDateValue(file.createdAt);
-    const group = groups.get(day) ?? [];
-    group.push(file);
-    groups.set(day, group);
-  }
+  const layout = useMemo(() => {
+    const days = new Map<string, VaultFile[]>();
+    const ids = new Set<string>();
+    for (const file of query.data?.pages.flatMap((page) => page.files) ?? []) {
+      if (ids.has(file.id)) continue;
+      ids.add(file.id);
+      const day = localDateValue(file.createdAt);
+      const items = days.get(day) ?? [];
+      items.push(file);
+      days.set(day, items);
+    }
+    return Array.from(days, ([day, items], groupIndex) => [
+      {
+        key: `day-${day}`,
+        day,
+        count: items.length,
+        row: null,
+        height: groupIndex ? 76 : 40,
+      },
+      ...galleryRows(items, galleryWidth).map((row) => ({
+        key: row.files[0].id,
+        day,
+        count: 0,
+        row,
+        height: row.height + 4,
+      })),
+    ]).flat();
+  }, [query.data, galleryWidth]);
   const count = query.data?.pages[0]?.count;
   const previewIndex =
     dialog?.kind === 'preview'
@@ -295,7 +310,7 @@ export function Gallery({
     setSelected((previous) =>
       previous.includes(id)
         ? previous.filter((item) => item !== id)
-        : [...previous, id],
+        : [...previous, id].slice(0, 100),
     );
   }
   function cancelDeleteMode() {
@@ -593,59 +608,58 @@ export function Gallery({
           </div>
         )}
       {quickLook}
-      {Array.from(groups, ([day, items], groupIndex) => (
-        <section
-          className="gallery-day"
-          key={day}
-          aria-labelledby={`day-${day}`}
-        >
-          <div className="gallery-day-heading">
-            <h2 id={`day-${day}`}>{dayHeading(day)}</h2>
-            <span>
-              {items.length} {items.length === 1 ? 'item' : 'items'}
-            </span>
-          </div>
-          <div className="gallery-rows">
-            {galleryRows(items, galleryWidth).map((row, rowIndex) => (
-              <div className="gallery-photo-row" key={row.files[0].id}>
-                {row.files.map((file, index) => (
-                  <GalleryTile
-                    key={file.id}
-                    file={file}
-                    eager={groupIndex === 0 && rowIndex === 0}
-                    style={{ width: row.widths[index], height: row.height }}
-                    deleteMode={deleteMode}
-                    selected={selected.includes(file.id)}
-                    disabled={deleting}
-                    starBusy={starBusy.includes(file.id)}
-                    onSelect={() => toggleSelection(file.id)}
-                    onPreview={() => openPreview(file)}
-                    onDetails={() => setDialog({ kind: 'details', file })}
-                    onStar={() => void toggleStar(file)}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-      <div ref={sentinel} className="gallery-sentinel">
-        {query.isFetchingNextPage && (
-          <span role="status">
-            <LoaderCircle size={18} className="vault-spinner" /> Loading more…
-          </span>
-        )}
-        {query.hasNextPage && !query.isFetchingNextPage && !query.isError && (
-          <button
-            className="btn"
-            type="button"
-            disabled={deleting}
-            onClick={() => void query.fetchNextPage()}
-          >
-            Load more
-          </button>
-        )}
-      </div>
+      <VirtualRows
+        items={layout}
+        itemKey={(item) => item.key}
+        estimateSize={(item) => item.height}
+      >
+        {(item, rowIndex) =>
+          item.row ? (
+            <div className="gallery-photo-row" style={{ paddingBottom: 4 }}>
+              {item.row.files.map((file, index) => (
+                <GalleryTile
+                  key={file.id}
+                  file={file}
+                  eager={rowIndex === 1}
+                  style={{
+                    width: item.row!.widths[index],
+                    height: item.row!.height,
+                  }}
+                  deleteMode={deleteMode}
+                  selected={selected.includes(file.id)}
+                  disabled={deleting}
+                  starBusy={starBusy.includes(file.id)}
+                  onSelect={() => toggleSelection(file.id)}
+                  onPreview={() => openPreview(file)}
+                  onDetails={() => setDialog({ kind: 'details', file })}
+                  onStar={() => void toggleStar(file)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div
+              className="gallery-day-heading"
+              style={{
+                paddingTop: rowIndex ? 36 : 0,
+                minHeight: item.height,
+                marginBottom: 0,
+              }}
+            >
+              <h2 id={`day-${item.day}`}>{dayHeading(item.day)}</h2>
+              <span>
+                {item.count} {item.count === 1 ? 'item' : 'items'}
+              </span>
+            </div>
+          )
+        }
+      </VirtualRows>
+      <InfiniteLoader
+        hasMore={Boolean(hasNextPage)}
+        loading={query.isFetchingNextPage}
+        error={query.isFetchNextPageError ? query.error?.message : undefined}
+        disabled={deleting || dialog?.kind === 'preview'}
+        load={() => void fetchNextPage({ cancelRefetch: false })}
+      />
       <Dialog
         open={Boolean(dialog && dialog.kind !== 'preview')}
         onOpenChange={(open) => {

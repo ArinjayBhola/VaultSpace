@@ -13,6 +13,7 @@ import {
   folderProtected,
 } from './files';
 import type { LocalFile, LocalOwner } from './models';
+import type { LocalFolder } from './models';
 import { storage as localStorage } from '@/storage';
 import { localFileMutation } from './mutations';
 import { localUploads, acceptUpload } from './uploads';
@@ -311,8 +312,31 @@ export async function localRequest(request: Request): Promise<Response> {
       return json({ success: true });
     }
     if (path === '/api/search/suggestions') {
-      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      const q = z
+        .string()
+        .trim()
+        .min(2)
+        .max(500)
+        .parse(url.searchParams.get('q') ?? '')
+        .toLowerCase();
       return json({
+        folders: repo
+          .list<LocalFolder>('folder')
+          .filter(
+            (folder) =>
+              !folder.deletedAt &&
+              !folderProtected(folder.parentId) &&
+              folder.name.toLowerCase().includes(q),
+          )
+          .sort(
+            (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+          )
+          .slice(0, 5)
+          .map((folder) => ({
+            id: folder.id,
+            name: folder.name,
+            protected: Boolean(folder.passwordHash),
+          })),
         files: repo
           .list<LocalFile>('file')
           .filter(
@@ -320,7 +344,9 @@ export async function localRequest(request: Request): Promise<Response> {
               !f.deletedAt &&
               f.uploadStatus === 'complete' &&
               !folderProtected(f.folderId) &&
-              f.displayName.toLowerCase().includes(q),
+              [f.displayName, f.originalFilename, f.extension, f.mimeType].some(
+                (value) => value.toLowerCase().includes(q),
+              ),
           )
           .slice(0, 5)
           .map((f) => ({

@@ -13,7 +13,7 @@ import {
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, isAbsolute } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { resolveMode } from '../src/runtime/mode';
 import { vaultPaths, writeRuntimeConfig } from '../src/runtime/config';
 import {
@@ -796,6 +796,138 @@ test('encrypted local vault and API lifecycle', async (t) => {
           )!.displayName,
           'newer.bin',
         );
+      },
+    );
+    await t.test(
+      '30-item file and folder pages search the whole library without leaking protected descendants',
+      async () => {
+        const ids: { kind: string; id: string }[] = [];
+        const template =
+          repo.list<import('../src/persistence/local/models').LocalFile>(
+            'file',
+          )[0];
+        assert.ok(template);
+        const put = <T extends { id: string }>(kind: string, value: T) => {
+          repo.put(kind, value);
+          ids.push({ kind, id: value.id });
+        };
+        const now = new Date().toISOString();
+        const parent = randomUUID(),
+          secretParent = randomUUID();
+        const folder = (
+          id: string,
+          name: string,
+          parentId: string | null = null,
+          passwordHash: string | null = null,
+        ) => ({
+          id,
+          name,
+          parentId,
+          passwordHash,
+          description: '',
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+          purgeRequestedAt: null,
+          deletionRootId: null,
+          protected: Boolean(passwordHash),
+          locked: Boolean(passwordHash),
+        });
+        try {
+          put('folder', folder(parent, 'Ordinary parent'));
+          put(
+            'folder',
+            folder(secretParent, 'Private parent', null, 'protected'),
+          );
+          put(
+            'folder',
+            folder(randomUUID(), 'scroll-check-hidden-folder', secretParent),
+          );
+          for (let index = 0; index < 81; index++)
+            put(
+              'folder',
+              folder(
+                randomUUID(),
+                `scroll-check-folder-${String(index).padStart(3, '0')}`,
+                index === 80 ? parent : null,
+              ),
+            );
+          for (let index = 0; index < 120; index++)
+            put('file', {
+              ...template,
+              id: randomUUID(),
+              folderId: null,
+              displayName: `scroll-check-file-${String(index).padStart(3, '0')}`,
+              starredAt: null,
+              deletedAt: null,
+              processingStatus: 'ready',
+              thumbnailKey: null,
+              thumbnailBytes: 0,
+            });
+          put('file', {
+            ...template,
+            id: randomUUID(),
+            folderId: secretParent,
+            displayName: 'scroll-check-secret-file',
+          });
+          sessionFromCookie(cookie).unlockedFolders.add(secretParent);
+          const seen = new Set<string>();
+          const folders = new Set<string>();
+          for (let page = 1; page <= 4; page++) {
+            const response = await localRequest(
+              request(
+                `/api/files?view=all&folderSearch=true&q=scroll-check&limit=30&folderLimit=30&page=${page}&folderPage=${page}&sort=name&direction=asc`,
+              ),
+            );
+            assert.equal(response.status, 200);
+            const data = await response.json();
+            assert.equal(data.count, 120);
+            assert.equal(data.folderCount, 81);
+            assert.equal(data.files.length, 30);
+            assert.equal(
+              data.folders.length,
+              page <= 2 ? 30 : page === 3 ? 21 : 0,
+            );
+            for (const file of data.files) {
+              assert.ok(!seen.has(file.id));
+              seen.add(file.id);
+            }
+            for (const item of data.folders) {
+              assert.ok(!folders.has(item.id));
+              folders.add(item.id);
+            }
+          }
+          assert.equal(seen.size, 120);
+          assert.equal(folders.size, 81);
+          const suggestions = await (
+            await localRequest(
+              request('/api/search/suggestions?q=scroll-check'),
+            )
+          ).json();
+          assert.equal(suggestions.files.length, 5);
+          assert.equal(suggestions.folders.length, 5);
+          assert.ok(
+            !suggestions.files.some((file: { displayName: string }) =>
+              file.displayName.includes('secret'),
+            ),
+          );
+          assert.ok(
+            !suggestions.folders.some((item: { name: string }) =>
+              item.name.includes('hidden'),
+            ),
+          );
+          const nested = await (
+            await localRequest(
+              request(
+                `/api/files?view=root&folder=${parent}&q=scroll-check&folderLimit=30`,
+              ),
+            )
+          ).json();
+          assert.equal(nested.folders.length, 1);
+        } finally {
+          sessionFromCookie(cookie).unlockedFolders.delete(secretParent);
+          for (const item of ids.reverse()) repo.remove(item.kind, item.id);
+        }
       },
     );
     await t.test(

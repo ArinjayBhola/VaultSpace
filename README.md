@@ -61,6 +61,15 @@ These describe implemented integrations, **not successful cloud tests**.
 
 ## Search and operational limits
 
+Gallery (including folder Gallery) and file grid/list views load 30 files per
+request as you scroll. Rows outside the visible area and a small buffer are
+unmounted, so linked media tiles do not all stay active after a long scroll.
+Loading failures retain already loaded items and offer Retry. Selection applies
+to loaded files, up to the existing 100-file bulk-action limit. Overview retains
+its eight-file preview. Global search suggestions and the search page include
+folder names as well as files; protected descendants remain excluded from global
+discovery even after unlocking. Folder names can also be filtered within a folder.
+
 File pages hydrate initial owner-scoped results from the server. Autocomplete uses `/api/search/suggestions` (five matches, one application query); workspace reads run concurrently. Client query data stays fresh for five minutes and unused queries remain in memory for 30 minutes; ordinary file/analytics refresh intervals are five minutes, with earlier mutation-specific invalidation. Switching browser tabs does not trigger extra reads. Idle operation polling backs off to two minutes and wakes immediately on local upload/cleanup events.
 
 All owner file formats, originals and thumbnails support private browser caching for five minutes, with strong ETags and authenticated conditional `304` responses after expiry. Protected-folder content and public shares store bytes privately but revalidate access on every reuse. Thumbnail URLs include a processing version so reprocessing refreshes the preview immediately after metadata invalidation. Login/logout, security changes, folder access changes, rename, move, trash, restore and permanent-deletion requests clear/partition old browser entries using `Clear-Site-Data: "cache"` and an HttpOnly revision cookie; preferences are retained. These are browser caches, not public CDN caches or offline storage. Browsers may evict files or request additional video/PDF ranges.

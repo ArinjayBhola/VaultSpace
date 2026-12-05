@@ -8,7 +8,8 @@ import { Input, Textarea } from '@/components/ui/input';
 import { api } from '@/lib/client';
 import { splitFileName, withFileExtension } from '@/lib/file-name';
 import { name as fileNameSchema } from '@/lib/validation';
-import type { FileResponse, VaultFile } from '@/types';
+import type { VaultFile } from '@/types';
+import { mapFileQuery, type FileQueryData } from '@/lib/file-pages';
 
 export function FileMetadataEditor({ file }: { file: VaultFile }) {
   const client = useQueryClient();
@@ -67,22 +68,17 @@ export function FileMetadataEditor({ file }: { file: VaultFile }) {
               }
             : current,
       );
-      client.setQueriesData<FileResponse>(
+      client.setQueriesData<FileQueryData>(
         {
           queryKey: ['files'],
           predicate: (query) => query.queryKey[1] !== 'gallery',
         },
         (current) =>
-          current
-            ? {
-                ...current,
-                files: current.files.map((item) =>
-                  item.id === file.id
-                    ? { ...item, displayName: parsed.data, description }
-                    : item,
-                ),
-              }
-            : current,
+          mapFileQuery(current, (item) =>
+            item.id === file.id
+              ? { ...item, displayName: parsed.data, description }
+              : item,
+          ),
       );
       setOpen(false);
       setNotice('Changes saved.');
