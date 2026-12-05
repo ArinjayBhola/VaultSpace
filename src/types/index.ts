@@ -26,6 +26,7 @@ export type VaultFile = {
   relevance: number;
 };
 export type VaultFolder = {
+  itemCount?: number | null;
   protected: boolean;
   locked: boolean;
   purgeRequestedAt: string | null;

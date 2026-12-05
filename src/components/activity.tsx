@@ -264,7 +264,7 @@ export function ActivityHistory() {
           if (!busy) setConfirm(open);
         }}
         title="Clear activity history?"
-        description="All saved activity entries will be permanently removed. Your files, folders, collections and shared links are unaffected. New actions will continue to appear in activity history."
+        description="All saved activity entries will be permanently removed. Your files, folders and shared links are unaffected. New actions will continue to appear in activity history."
       >
         {clearError && (
           <p className="notice error" role="alert">

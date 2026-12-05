@@ -7,13 +7,7 @@ import { workspaceData } from '@/features/files/workspace-query';
 import { vaultWriteLock } from '@/db/lock';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db';
-import {
-  files,
-  folders,
-  collections,
-  collectionFiles,
-  activityEvents,
-} from '@/db/schema';
+import { files, folders, activityEvents } from '@/db/schema';
 import { owner, ApiError } from '@/lib/auth';
 import { respond, originGuard, readJSON } from '@/lib/api';
 import { searchFilters } from '@/lib/validation';
@@ -21,7 +15,6 @@ import {
   mutateFiles,
   folderMutation,
   ownedFile,
-  event,
 } from '@/features/files/service';
 import { emptyTrash } from '@/lib/trash';
 import { invalidatePrivateBrowserCache } from '@/lib/private-cache';
@@ -173,65 +166,6 @@ async function cloudPOST(request: Request) {
       );
       return result;
     }
-    if (input.operation === 'collection-create') {
-      const [collection] = await db()
-        .insert(collections)
-        .values({
-          ownerId: user.id,
-          name: input.name,
-          description: input.description,
-        })
-        .returning();
-      await event(user.id, 'collection_created');
-      return collection;
-    }
-    const collectionId =
-      input.operation === 'collection-membership'
-        ? input.collectionId
-        : input.id;
-    const [collection] = await db()
-      .select()
-      .from(collections)
-      .where(
-        and(
-          eq(collections.id, collectionId),
-          eq(collections.ownerId, user.id),
-          isNull(collections.deletedAt),
-        ),
-      );
-    if (!collection)
-      throw new ApiError(404, 'NOT_FOUND', 'Collection not found.');
-    if (input.operation === 'collection-delete')
-      await db().delete(collections).where(eq(collections.id, collection.id));
-    if (input.operation === 'collection-update')
-      await db()
-        .update(collections)
-        .set({
-          name: input.name,
-          description: input.description,
-          updatedAt: new Date(),
-        })
-        .where(eq(collections.id, collection.id));
-    if (input.operation === 'collection-membership')
-      await db().transaction(async (tx) => {
-        for (const fileId of [...new Set(input.ids)]) {
-          await ownedFile(user.id, fileId);
-          if (input.remove)
-            await tx
-              .delete(collectionFiles)
-              .where(
-                and(
-                  eq(collectionFiles.collectionId, collection.id),
-                  eq(collectionFiles.fileId, fileId),
-                ),
-              );
-          else
-            await tx
-              .insert(collectionFiles)
-              .values({ collectionId: collection.id, fileId })
-              .onConflictDoNothing();
-        }
-      });
     return { success: true };
   });
   return invalidateContent ? invalidatePrivateBrowserCache(response) : response;

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AuthShell } from '@/components/auth-shell';
 import { Button } from '@/components/ui/button';
 import { ArrowRight } from 'lucide-react';
@@ -10,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import type { ModeStatus } from '@/components/settings/storage-mode';
 export function LocalUnlock() {
+  const router = useRouter();
   const client = useQueryClient();
   const { data, error, refetch } = useQuery({
     queryKey: ['vault-mode'],
@@ -59,7 +61,8 @@ export function LocalUnlock() {
         return;
       }
       client.clear();
-      window.location.assign(result.redirect ?? '/');
+      router.replace(result.redirect ?? '/');
+      router.refresh();
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : 'Unable to open vault.',

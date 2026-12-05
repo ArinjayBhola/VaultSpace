@@ -196,11 +196,7 @@ export function Shares() {
                       )}
                       <Link
                         className="shared-file-link"
-                        href={
-                          s.mimeType === 'application/pdf'
-                            ? `/documents/${s.fileId}`
-                            : `/files/${s.fileId}`
-                        }
+                        href={`/files/${s.fileId}`}
                       >
                         {s.filename}
                         <ArrowUpRight size={12} />

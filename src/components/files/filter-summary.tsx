@@ -14,16 +14,9 @@ export const fileFilterKeys = [
   'minSize',
   'maxSize',
   'folder',
-  'collection',
   'status',
 ] as const;
-export function FilterSummary({
-  folderName,
-  collectionName,
-}: {
-  folderName?: string;
-  collectionName?: string;
-}) {
+export function FilterSummary({ folderName }: { folderName?: string }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -59,7 +52,6 @@ export function FilterSummary({
       minSize: `At least ${bytes(Number(value))}`,
       maxSize: `Up to ${bytes(Number(value))}`,
       folder: `Folder: ${folderName || 'Selected folder'}`,
-      collection: `Collection: ${collectionName || 'Selected collection'}`,
       status: `Status: ${value.replaceAll('_', ' ')}`,
     };
     return [{ key, value, label: labels[key] }];

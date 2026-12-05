@@ -38,22 +38,4 @@ export const fileMutation = z.discriminatedUnion('operation', [
     name: name.optional(),
     parentId: id.nullable().optional(),
   }),
-  z.object({
-    operation: z.literal('collection-create'),
-    name,
-    description: z.string().max(2000).default(''),
-  }),
-  z.object({
-    operation: z.literal('collection-update'),
-    id,
-    name,
-    description: z.string().max(2000).default(''),
-  }),
-  z.object({ operation: z.literal('collection-delete'), id }),
-  z.object({
-    operation: z.literal('collection-membership'),
-    collectionId: id,
-    ids: z.array(id).min(1).max(100),
-    remove: z.boolean().default(false),
-  }),
 ]);

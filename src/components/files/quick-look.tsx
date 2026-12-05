@@ -113,14 +113,7 @@ export function useQuickLook(
             <Eye size={15} /> Quick Look
           </span>
           <div className="quick-look-actions">
-            <Link
-              className="btn"
-              href={
-                file.mimeType === 'application/pdf'
-                  ? `/documents/${file.id}`
-                  : `/files/${file.id}`
-              }
-            >
+            <Link className="btn" href={`/files/${file.id}`}>
               <ArrowUpRight size={15} /> Open file
             </Link>
             <a

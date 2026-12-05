@@ -31,27 +31,6 @@ const ContentPreview = dynamic(() =>
     (module) => module.ContentPreview,
   ),
 );
-export function CollectionFilePicker({
-  collectionId,
-  onDone,
-}: {
-  collectionId: string;
-  onDone: () => void;
-}) {
-  return (
-    <ExistingFilePicker
-      onSave={(ids) =>
-        api('/api/files', {
-          operation: 'collection-membership',
-          collectionId,
-          ids,
-        })
-      }
-      onDone={onDone}
-    />
-  );
-}
-
 export function FolderFilePicker(props: {
   folderId: string;
   onSave: (ids: string[]) => Promise<unknown>;

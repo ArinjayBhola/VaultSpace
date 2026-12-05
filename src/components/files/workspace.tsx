@@ -16,7 +16,6 @@ import {
   trashDeletionDate,
 } from '@/lib/trash-retention';
 import { thumbnailUrl } from '@/lib/file-content-url';
-
 import { FileTypeFilter } from '@/components/files/type-filter';
 import { EditableFileName } from '@/components/files/editable-file-name';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -60,7 +59,6 @@ import {
   Link2,
   Trash2,
   Info,
-  Layers3,
   RotateCcw,
   Search,
   X,
@@ -71,25 +69,15 @@ import {
   LockKeyhole,
 } from 'lucide-react';
 import { api, bytes } from '@/lib/client';
-import type { VaultFile, VaultFolder, FileResponse, Collection } from '@/types';
+import type { VaultFile, VaultFolder, FileResponse } from '@/types';
 import { Dialog } from '@/components/ui/dialog';
 import { useQuickLook } from '@/components/files/quick-look';
 import { Eye } from 'lucide-react';
-const CollectionPicker = dynamic(() =>
-  import('@/components/collections/picker').then(
-    (module) => module.CollectionPicker,
-  ),
-);
 const FolderGallery = dynamic(() =>
   import('@/components/gallery/gallery').then((module) => module.Gallery),
 );
-const CollectionFilePicker = dynamic(() =>
-  import('@/components/collections/file-picker').then(
-    (module) => module.CollectionFilePicker,
-  ),
-);
 const FolderFilePicker = dynamic(() =>
-  import('@/components/collections/file-picker').then(
+  import('@/components/folders/file-picker').then(
     (module) => module.FolderFilePicker,
   ),
 );
@@ -133,10 +121,8 @@ const Shares = dynamic(() =>
 type Action = {
   type:
     | 'folder-create'
-    | 'collection-create'
     | 'rename'
     | 'move'
-    | 'collection'
     | 'trash'
     | 'delete'
     | 'details'
@@ -146,18 +132,13 @@ type Action = {
     | 'folder-rename'
     | 'folder-move'
     | 'folder-trash'
-    | 'collection-filter'
     | 'folder-filter'
-    | 'collection-add'
     | 'folder-add'
     | 'folder-details'
     | 'folder-delete'
-    | 'empty-trash'
-    | 'collection-edit'
-    | 'collection-delete';
+    | 'empty-trash';
   file?: VaultFile;
   folder?: VaultFolder;
-  collection?: Collection;
   ids?: string[];
 };
 const titles: Record<string, [string, string]> = {
@@ -166,19 +147,7 @@ const titles: Record<string, [string, string]> = {
     'A little more organized. A lot more peace of mind.',
   ],
   '/files': ['My files', 'Files and folders at the root of your vault.'],
-  '/recent': [
-    'Recent files',
-    'Recently opened or uploaded files from every folder.',
-  ],
   '/starred': ['Starred', 'Your favorites, always close at hand.'],
-  '/documents': [
-    'Documents',
-    'Your personal library of ideas and information.',
-  ],
-  '/collections': [
-    'Collections',
-    'Thoughtful groups. Without duplicate files.',
-  ],
   '/trash': ['Trash', 'A second chance for the things you let go.'],
   '/search': [
     'Search your vault',
@@ -206,7 +175,6 @@ function FolderCardLink({
     </Link>
   );
 }
-
 export function Workspace() {
   const {
     authorize,
@@ -223,12 +191,8 @@ export function Workspace() {
     ? pathname.split('/')[2]
     : null;
   const folderGallery = Boolean(folderId) && params.get('display') !== 'files';
-  const collectionId = pathname.startsWith('/collections/')
-    ? pathname.split('/')[2]
-    : null;
   const overview = pathname === '/';
   const trash = pathname === '/trash';
-  const collectionPage = pathname === '/collections';
   const special = ['/settings', '/shared', '/analytics', '/activity'].includes(
     pathname,
   );
@@ -268,14 +232,7 @@ export function Workspace() {
     queueMicrotask(() => setQ(queryFromURL));
   }, [queryFromURL]);
   useEffect(() => {
-    if (
-      folderGallery ||
-      overview ||
-      special ||
-      collectionPage ||
-      q === queryFromURL
-    )
-      return;
+    if (folderGallery || overview || special || q === queryFromURL) return;
     const timer = setTimeout(() => {
       const next = new URLSearchParams(params.toString());
       if (q) next.set('q', q);
@@ -289,7 +246,6 @@ export function Workspace() {
     queryFromURL,
     overview,
     special,
-    collectionPage,
     folderGallery,
     pathname,
     params,
@@ -340,7 +296,7 @@ export function Workspace() {
   const { preview: quickLook, open: openQuickLook } = useQuickLook(
     data?.files ?? [],
     selected,
-    trash || special || folderGallery || collectionPage,
+    trash || special || folderGallery,
   );
   useEffect(() => {
     queueMicrotask(() => setSelected([]));
@@ -364,7 +320,6 @@ export function Workspace() {
         event.key.toLowerCase() === 'a' &&
         !overview &&
         !special &&
-        !collectionPage &&
         data?.files.length
       ) {
         event.preventDefault();
@@ -373,23 +328,18 @@ export function Workspace() {
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [data?.files, overview, special, collectionPage, folderGallery]);
+  }, [data?.files, overview, special, folderGallery]);
   const title = folderId
     ? (data?.breadcrumbs.at(-1)?.name ?? 'Folder')
-    : collectionId
-      ? (data?.currentCollection?.name ?? 'Collection')
-      : (titles[pathname]?.[0] ?? 'My files');
+    : (titles[pathname]?.[0] ?? 'My files');
   const subtitle = folderId
     ? 'A place for everything that belongs together.'
-    : collectionId
-      ? (data?.currentCollection?.description ?? 'Files, thoughtfully grouped.')
-      : titles[pathname]?.[1];
+    : titles[pathname]?.[1];
   function filter(key: string, value: string) {
     const next = new URLSearchParams(params.toString());
     if (value) next.set(key, value);
     else next.delete(key);
     next.delete('page');
-    if (key === 'collectionQuery') next.delete('collectionPage');
     router.replace(`${pathname}?${next}`);
     setSelected([]);
   }
@@ -410,21 +360,11 @@ export function Workspace() {
             .baseName
         : next.file?.displayName) ??
         next.folder?.name ??
-        next.collection?.name ??
         '',
     );
-    setDescription(
-      next.file?.description ??
-        next.folder?.description ??
-        next.collection?.description ??
-        '',
-    );
+    setDescription(next.file?.description ?? next.folder?.description ?? '');
     setDestination(
-      next.type === 'collection-filter'
-        ? (params.get('collection') ?? '')
-        : next.type === 'folder-filter'
-          ? (params.get('folder') ?? '')
-          : '',
+      next.type === 'folder-filter' ? (params.get('folder') ?? '') : '',
     );
     setAction(next);
   }
@@ -473,7 +413,10 @@ export function Workspace() {
   }
   async function mutate(body: unknown) {
     const result = await authorize<{
-      followUp?: { delivered: boolean; message: string };
+      followUp?: {
+        delivered: boolean;
+        message: string;
+      };
     }>(() => api('/api/files', body));
     if (result.followUp) {
       setNotice(result.followUp.message);
@@ -585,14 +528,8 @@ export function Workspace() {
         await mutate({ operation: 'empty-trash' });
       if (action.type === 'folder-delete')
         await mutate({ operation: 'folder-delete', id: action.folder?.id });
-      if (
-        action.type === 'collection-filter' ||
-        action.type === 'folder-filter'
-      ) {
-        filter(
-          action.type === 'collection-filter' ? 'collection' : 'folder',
-          destination,
-        );
+      if (action.type === 'folder-filter') {
+        filter('folder', destination);
         setAction(null);
         return;
       }
@@ -605,8 +542,6 @@ export function Workspace() {
           parentId: folderId,
           description,
         });
-      if (action.type === 'collection-create')
-        await mutate({ operation: 'collection-create', name, description });
       if (action.type === 'rename' && action.file) {
         if (!name.trim()) throw new Error('File name cannot be empty.');
         const nameChanged =
@@ -640,12 +575,6 @@ export function Workspace() {
           action: 'move',
           folderId: destination || null,
         });
-      if (action.type === 'collection')
-        await mutate({
-          operation: 'collection-membership',
-          ids,
-          collectionId: destination,
-        });
       if (action.type === 'trash' || action.type === 'delete')
         await mutate({ operation: 'bulk', ids, action: action.type });
       if (
@@ -660,18 +589,6 @@ export function Workspace() {
           name: action.type === 'folder-rename' ? name : undefined,
           parentId: destination || null,
         });
-      if (action.type === 'collection-edit')
-        await mutate({
-          operation: 'collection-update',
-          id: action.collection?.id,
-          name,
-          description,
-        });
-      if (action.type === 'collection-delete')
-        await mutate({
-          operation: 'collection-delete',
-          id: action.collection?.id,
-        });
       if (action.type === 'revoke-shares') {
         await api('/api/shares', {
           action: 'revoke-file',
@@ -683,7 +600,9 @@ export function Workspace() {
         );
       }
       if (action.type === 'share') {
-        const result = await api<{ url: string }>('/api/shares', {
+        const result = await api<{
+          url: string;
+        }>('/api/shares', {
           action: 'create',
           fileId: action.file?.id,
           expiresAt: expiry ? new Date(expiry).toISOString() : null,
@@ -705,7 +624,9 @@ export function Workspace() {
   function select(
     file: VaultFile,
     index: number,
-    event?: { shiftKey: boolean },
+    event?: {
+      shiftKey: boolean;
+    },
   ) {
     if (event?.shiftKey && anchor.current !== null && data) {
       const range = data.files
@@ -725,9 +646,7 @@ export function Workspace() {
     }
   }
   function open(file: VaultFile) {
-    if (file.mimeType === 'application/pdf')
-      router.push(`/documents/${file.id}`);
-    else router.push(`/files/${file.id}`);
+    router.push(`/files/${file.id}`);
   }
   function fileMenu(file: VaultFile) {
     return (
@@ -813,29 +732,7 @@ export function Workspace() {
                     Remove from folder
                   </Menu.Item>
                 )}
-                <Menu.Item
-                  className="menu-item"
-                  onSelect={() => openAction({ type: 'collection', file })}
-                >
-                  <Layers3 size={14} />
-                  Add to collection
-                </Menu.Item>
-                {collectionId && (
-                  <Menu.Item
-                    className="menu-item"
-                    onSelect={() =>
-                      void mutate({
-                        operation: 'collection-membership',
-                        collectionId,
-                        ids: [file.id],
-                        remove: true,
-                      }).catch((e) => setError(e.message))
-                    }
-                  >
-                    <X size={14} />
-                    Remove from collection
-                  </Menu.Item>
-                )}
+                false
                 <Menu.Item
                   disabled={file.folderProtected}
                   className="menu-item"
@@ -914,13 +811,10 @@ export function Workspace() {
       </div>
     );
   const dialogTitles: Record<Action['type'], string> = {
-    'collection-filter': 'Search a collection',
     'folder-filter': 'Search a folder',
     'folder-create': 'Create a folder',
-    'collection-create': 'Create a collection',
     rename: 'Edit file',
     move: 'Move files',
-    collection: 'Add to collection',
     trash: 'Move to trash?',
     delete: 'Permanently delete?',
     details: 'File details',
@@ -931,23 +825,15 @@ export function Workspace() {
     'folder-move': 'Move folder',
     'folder-trash': 'Move folder to trash?',
     'folder-delete': 'Permanently delete folder?',
-    'collection-add': 'Add existing files',
     'folder-add': 'Add existing files',
     'folder-details': 'Folder details',
     'empty-trash': 'Empty the trash?',
-    'collection-edit': 'Edit collection',
-    'collection-delete': 'Delete collection?',
   };
   return (
     <div
       className="workspace-page"
       onDragOver={(e) => {
-        if (
-          Array.from(e.dataTransfer.types).includes('Files') &&
-          !special &&
-          !collectionId &&
-          !collectionPage
-        ) {
+        if (Array.from(e.dataTransfer.types).includes('Files') && !special) {
           e.preventDefault();
           setDrag(true);
         }
@@ -963,8 +849,7 @@ export function Workspace() {
       onDrop={(e) => {
         e.preventDefault();
         setDrag(false);
-        if (!special && !collectionId && !collectionPage)
-          add(Array.from(e.dataTransfer.files), folderId);
+        if (!special) add(Array.from(e.dataTransfer.files), folderId);
       }}
     >
       {quickLook}
@@ -1096,53 +981,19 @@ export function Workspace() {
                   className="btn"
                   onClick={() =>
                     openAction({
-                      type: collectionId
-                        ? 'collection-add'
-                        : collectionPage
-                          ? 'collection-create'
-                          : 'folder-create',
+                      type: 'folder-create',
                     })
                   }
                 >
-                  {collectionPage || collectionId ? (
-                    <Plus size={16} />
-                  ) : (
-                    <FolderPlus size={16} />
-                  )}
-                  <span>
-                    {collectionId
-                      ? 'Add files'
-                      : collectionPage
-                        ? 'New collection'
-                        : 'New folder'}
-                  </span>
+                  <FolderPlus size={16} />
+                  <span>New folder</span>
                 </button>
-                {collectionId && data?.currentCollection && (
-                  <button
-                    className="btn"
-                    onClick={() =>
-                      openAction({
-                        type: 'collection-edit',
-                        collection: data.currentCollection ?? undefined,
-                      })
-                    }
-                  >
-                    <Pencil size={15} />
-                    Edit collection
-                  </button>
-                )}
-                {!collectionPage && !collectionId && (
-                  <button
-                    className="btn primary"
-                    onClick={() => pick(folderId)}
-                  >
-                    <Upload size={16} />
-                    Upload files
-                  </button>
-                )}
-                {!collectionPage && !collectionId && !data?.lockedFolder && (
-                  <AddMediaLink folderId={folderId} />
-                )}
+
+                <button className="btn primary" onClick={() => pick(folderId)}>
+                  <Upload size={16} />
+                  Upload files
+                </button>
+                {!data?.lockedFolder && <AddMediaLink folderId={folderId} />}
               </div>
             )
           )}
@@ -1235,178 +1086,7 @@ export function Workspace() {
               </Tooltip>
             </div>
           )}
-          {collectionPage ? (
-            <>
-              <form
-                className="toolbar"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  filter(
-                    'collectionQuery',
-                    String(
-                      new FormData(e.currentTarget).get('collectionSearch') ??
-                        '',
-                    ),
-                  );
-                }}
-              >
-                <Input
-                  name="collectionSearch"
-                  aria-label="Find collections"
-                  placeholder="Find a collection?"
-                  maxLength={200}
-                  defaultValue={params.get('collectionQuery') ?? ''}
-                />
-                <button className="btn">
-                  <Search size={14} />
-                  Search collections
-                </button>
-              </form>
-              <div className="folder-grid">
-                {data?.collections.map((c) => (
-                  <div className="card" key={c.id} style={{ padding: 22 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <Layers3 size={26} color="#8b5cf6" />
-                      <Menu.Root>
-                        <Tooltip label={`Actions for ${c.name}`}>
-                          <Menu.Trigger
-                            asChild
-                            onPointerDownCapture={(event) =>
-                              preferMenuSide(event.currentTarget)
-                            }
-                            onKeyDownCapture={(event) =>
-                              preferMenuSide(event.currentTarget)
-                            }
-                          >
-                            <button
-                              className="icon-btn"
-                              aria-label={`Actions for ${c.name}`}
-                            >
-                              <MoreHorizontal size={17} />
-                            </button>
-                          </Menu.Trigger>
-                        </Tooltip>
-                        <Menu.Portal>
-                          <Menu.Content
-                            className="menu-content"
-                            side={menuSide}
-                            align="end"
-                            sideOffset={5}
-                            avoidCollisions
-                            collisionPadding={12}
-                            sticky="partial"
-                          >
-                            <Menu.Item
-                              className="menu-item"
-                              onSelect={() =>
-                                openAction({
-                                  type: 'collection-edit',
-                                  collection: c,
-                                })
-                              }
-                            >
-                              Edit collection
-                            </Menu.Item>
-                            <Menu.Item
-                              className="menu-item danger"
-                              onSelect={() =>
-                                openAction({
-                                  type: 'collection-delete',
-                                  collection: c,
-                                })
-                              }
-                            >
-                              Delete collection
-                            </Menu.Item>
-                          </Menu.Content>
-                        </Menu.Portal>
-                      </Menu.Root>
-                    </div>
-                    <Link href={`/collections/${c.id}`}>
-                      <h2 style={{ margin: '18px 0 7px' }}>{c.name}</h2>
-                      <p
-                        className="muted"
-                        style={{
-                          fontSize:
-                            'max(9px, calc(13.5px * var(--vault-font-scale, 1)))',
-                        }}
-                      >
-                        {c.description ||
-                          'A collection of things worth keeping.'}
-                      </p>
-                      <span className="badge">{c.count} files</span>
-                    </Link>
-                  </div>
-                ))}
-              </div>
-              {data &&
-                (data.collectionCount > 100 ||
-                  Number(params.get('collectionPage') ?? 1) > 1) && (
-                  <div className="pagination">
-                    <span>{data.collectionCount} collections</span>
-                    <div>
-                      <button
-                        className="btn"
-                        disabled={
-                          Number(params.get('collectionPage') ?? 1) <= 1
-                        }
-                        onClick={() =>
-                          filter(
-                            'collectionPage',
-                            String(
-                              Number(params.get('collectionPage') ?? 1) - 1,
-                            ),
-                          )
-                        }
-                      >
-                        Previous
-                      </button>
-                      <button
-                        className="btn"
-                        disabled={
-                          Number(params.get('collectionPage') ?? 1) * 100 >=
-                          data.collectionCount
-                        }
-                        onClick={() =>
-                          filter(
-                            'collectionPage',
-                            String(
-                              Number(params.get('collectionPage') ?? 1) + 1,
-                            ),
-                          )
-                        }
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
-                )}
-              {!isPending && !data?.collections.length && (
-                <div className="card empty">
-                  <Layers3 size={38} />
-                  <h3>A little organization goes a long way</h3>
-                  <p>
-                    Create collections to bring related files together.
-                    <br />
-                    Your originals stay exactly where they are.
-                  </p>
-                  <button
-                    className="btn primary"
-                    onClick={() => openAction({ type: 'collection-create' })}
-                  >
-                    <Plus size={15} />
-                    Create collection
-                  </button>
-                </div>
-              )}
-            </>
-          ) : (
+          {
             <>
               {showFolders &&
                 (!folderGallery || (data?.folderCount ?? 0) > 0) && (
@@ -1446,7 +1126,14 @@ export function Workspace() {
                               id={f.id}
                               trashed={trash || Boolean(f.deletedAt)}
                             >
-                              <div className="file-name">
+                              <div
+                                className="file-name"
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                }}
+                              >
                                 {f.protected && (
                                   <LockKeyhole
                                     size={12}
@@ -1456,7 +1143,25 @@ export function Workspace() {
                                     }}
                                   />
                                 )}
-                                {f.name}
+                                <span
+                                  style={{
+                                    minWidth: 0,
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                  }}
+                                >
+                                  {f.name}
+                                </span>
+                                {!trash && f.itemCount != null && (
+                                  <span
+                                    className="badge"
+                                    style={{ flexShrink: 0, fontWeight: 400 }}
+                                    aria-label={`${f.itemCount} items in ${f.name}`}
+                                  >
+                                    {f.itemCount}{' '}
+                                    {f.itemCount === 1 ? 'item' : 'items'}
+                                  </span>
+                                )}
                               </div>
                               <div className="file-subtitle">
                                 {trash
@@ -1697,12 +1402,10 @@ export function Workspace() {
                   <div className="section-heading">
                     <h2>
                       {overview
-                        ? 'Recent files'
+                        ? 'Your files'
                         : trash
                           ? 'Deleted files'
-                          : collectionId
-                            ? 'Collection files'
-                            : 'Your files'}{' '}
+                          : 'Your files'}{' '}
                       {data && (
                         <span
                           className="muted"
@@ -1718,7 +1421,7 @@ export function Workspace() {
                       )}
                     </h2>
                     {overview ? (
-                      <Link className="link" href="/recent">
+                      <Link className="link" href="/files">
                         View all →
                       </Link>
                     ) : null}
@@ -1841,7 +1544,6 @@ export function Workspace() {
                   )}
                   {!overview && (
                     <FilterSummary
-                      collectionName={data?.currentCollection?.name}
                       folderName={data?.breadcrumbs.at(-1)?.name}
                     />
                   )}
@@ -1933,20 +1635,7 @@ export function Workspace() {
                                 <FolderInput size={17} />
                               </button>
                             </Tooltip>
-                            <Tooltip label="Add selected to collection">
-                              <button
-                                className="icon-btn"
-                                aria-label="Add selected to collection"
-                                onClick={() =>
-                                  openAction({
-                                    type: 'collection',
-                                    ids: selected,
-                                  })
-                                }
-                              >
-                                <Layers3 size={16} />
-                              </button>
-                            </Tooltip>
+                            false
                             {folderId && (
                               <button
                                 className="btn"
@@ -2221,18 +1910,8 @@ export function Workspace() {
                                   ? 'External link'
                                   : bytes(f.sizeBytes)}
                                 <span style={{ margin: '0 6px' }}>·</span>
-                                {pathname === '/recent'
-                                  ? f.lastAccessedAt
-                                    ? 'Opened '
-                                    : 'Uploaded '
-                                  : ''}
-                                {date(
-                                  trash
-                                    ? f.deletedAt
-                                    : pathname === '/recent'
-                                      ? (f.lastAccessedAt ?? f.createdAt)
-                                      : f.createdAt,
-                                )}
+                                {''}
+                                {date(trash ? f.deletedAt : f.createdAt)}
                               </div>
                               {trash && f.deletedAt && (
                                 <div className="file-subtitle">
@@ -2318,18 +1997,8 @@ export function Workspace() {
                                     : bytes(f.sizeBytes)}
                                 </td>
                                 <td className="muted">
-                                  {pathname === '/recent'
-                                    ? f.lastAccessedAt
-                                      ? 'Opened '
-                                      : 'Uploaded '
-                                    : ''}
-                                  {date(
-                                    trash
-                                      ? f.deletedAt
-                                      : pathname === '/recent'
-                                        ? (f.lastAccessedAt ?? f.createdAt)
-                                        : f.createdAt,
-                                  )}
+                                  {''}
+                                  {date(trash ? f.deletedAt : f.createdAt)}
                                   {trash && f.deletedAt && (
                                     <div className="file-subtitle">
                                       {f.processingStatus === 'deleting'
@@ -2407,7 +2076,7 @@ export function Workspace() {
                   )}
                 </>
               )}
-              {!overview && !special && !collectionPage && (
+              {!overview && !special && (
                 <InfiniteLoader
                   hasMore={Boolean(filePages.hasNextPage)}
                   loading={filePages.isFetchingNextPage}
@@ -2478,16 +2147,12 @@ export function Workspace() {
               )}
               {overview && <AnalyticsPanels />}
             </>
-          )}
+          }
         </>
       )}
       <Dialog
         open={Boolean(action)}
-        className={
-          action?.type === 'folder-add' || action?.type === 'collection-add'
-            ? 'file-picker-dialog'
-            : ''
-        }
+        className={action?.type === 'folder-add' ? 'file-picker-dialog' : ''}
         onOpenChange={(open) => {
           if (!open && !busy) setAction(null);
         }}
@@ -2495,23 +2160,19 @@ export function Workspace() {
         description={
           action?.type === 'folder-add'
             ? 'Only files without a folder are shown.'
-            : action?.type === 'collection-add'
-              ? 'Choose files for this collection.'
-              : action?.type === 'revoke-shares'
-                ? 'All links for this file will stop granting access. You can create a new link later.'
-                : action?.type === 'delete' ||
-                    action?.type === 'empty-trash' ||
-                    action?.type === 'folder-delete'
-                  ? 'This removes the original, previews, and annotations. This cannot be undone.'
-                  : action?.type === 'folder-trash'
-                    ? 'This folder and its active contents will move to trash. You can restore them later.'
-                    : action?.type === 'collection-delete'
-                      ? 'The collection will be removed. Its files remain in your vault.'
-                      : action?.type === 'share'
-                        ? 'Only this file will be accessible. You can revoke the link at any time.'
-                        : action?.type === 'details'
-                          ? 'Your original file is stored privately.'
-                          : 'Changes are saved to your private vault.'
+            : action?.type === 'revoke-shares'
+              ? 'All links for this file will stop granting access. You can create a new link later.'
+              : action?.type === 'delete' ||
+                  action?.type === 'empty-trash' ||
+                  action?.type === 'folder-delete'
+                ? 'This removes the original, previews, and annotations. This cannot be undone.'
+                : action?.type === 'folder-trash'
+                  ? 'This folder and its active contents will move to trash. You can restore them later.'
+                  : action?.type === 'share'
+                    ? 'Only this file will be accessible. You can revoke the link at any time.'
+                    : action?.type === 'details'
+                      ? 'Your original file is stored privately.'
+                      : 'Changes are saved to your private vault.'
         }
       >
         {action?.type === 'folder-add' && folderId ? (
@@ -2538,14 +2199,6 @@ export function Workspace() {
               setNotice('Files moved into this folder.');
             }}
           />
-        ) : action?.type === 'collection-add' && collectionId ? (
-          <CollectionFilePicker
-            collectionId={collectionId}
-            onDone={() => {
-              setAction(null);
-              void refreshFileData();
-            }}
-          />
         ) : action?.type === 'folder-details' && action.folder ? (
           <FolderDetails folder={action.folder} />
         ) : action?.type === 'sharing-details' && action.file ? (
@@ -2568,13 +2221,9 @@ export function Workspace() {
         ) : (
           <form onSubmit={save}>
             {action &&
-              [
-                'folder-create',
-                'collection-create',
-                'rename',
-                'folder-rename',
-                'collection-edit',
-              ].includes(action.type) && (
+              ['folder-create', 'rename', 'folder-rename'].includes(
+                action.type,
+              ) && (
                 <>
                   <label className="form-field">
                     Name
@@ -2587,9 +2236,7 @@ export function Workspace() {
                         placeholder={
                           action?.type.startsWith('folder')
                             ? 'e.g. Personal documents'
-                            : action?.type.startsWith('collection')
-                              ? 'e.g. Design references'
-                              : 'Enter a file name'
+                            : 'Enter a file name'
                         }
                         autoFocus
                         required
@@ -2675,26 +2322,13 @@ export function Workspace() {
                 )}
               </div>
             )}
-            {action &&
-              ['move', 'folder-move', 'collection'].includes(action.type) &&
-              (action.type === 'collection' ? (
-                <CollectionPicker
-                  value={destination}
-                  onChange={setDestination}
-                />
-              ) : (
-                <FolderPicker
-                  exclude={action.folder?.id}
-                  onChange={setDestination}
-                />
-              ))}
-            {action?.type === 'collection-filter' && (
-              <CollectionPicker
-                value={destination}
+            {action && ['move', 'folder-move'].includes(action.type) && (
+              <FolderPicker
+                exclude={action.folder?.id}
                 onChange={setDestination}
-                allowNone
               />
             )}
+
             {action?.type === 'folder-filter' && (
               <FolderPicker
                 value={destination}
@@ -2773,10 +2407,8 @@ export function Workspace() {
               </button>
               {!shareUrl && (
                 <button
-                  className={`btn ${action && ['delete', 'empty-trash', 'folder-delete', 'folder-trash', 'trash', 'collection-delete', 'revoke-shares'].includes(action.type) ? 'danger' : 'primary'}`}
-                  disabled={
-                    busy || (action?.type === 'collection' && !destination)
-                  }
+                  className={`btn ${action && ['delete', 'empty-trash', 'folder-delete', 'folder-trash', 'trash', 'revoke-shares'].includes(action.type) ? 'danger' : 'primary'}`}
+                  disabled={busy}
                 >
                   {busy
                     ? 'Saving…'
@@ -2793,9 +2425,7 @@ export function Workspace() {
                               ? 'Empty trash'
                               : action?.type === 'folder-delete'
                                 ? 'Delete permanently'
-                                : action?.type === 'collection-delete'
-                                  ? 'Delete collection'
-                                  : 'Save changes'}
+                                : 'Save changes'}
                 </button>
               )}
             </div>

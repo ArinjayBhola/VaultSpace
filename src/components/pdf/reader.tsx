@@ -247,7 +247,7 @@ export default function Reader({ id }: { id: string }) {
       <div className="page-heading">
         <div>
           <Link
-            href="/documents"
+            href="/files"
             className="link"
             style={{
               display: 'inline-flex',
@@ -257,7 +257,7 @@ export default function Reader({ id }: { id: string }) {
             }}
           >
             <ArrowLeft size={12} />
-            Document library
+            My files
           </Link>
           <h1
             style={{

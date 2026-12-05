@@ -856,7 +856,7 @@ test('encrypted local vault and API lifecycle', async (t) => {
             put('file', {
               ...template,
               id: randomUUID(),
-              folderId: null,
+              folderId: index === 0 ? parent : null,
               displayName: `scroll-check-file-${String(index).padStart(3, '0')}`,
               starredAt: null,
               deletedAt: null,
@@ -870,7 +870,33 @@ test('encrypted local vault and API lifecycle', async (t) => {
             folderId: secretParent,
             displayName: 'scroll-check-secret-file',
           });
+          const parentCounts = await (
+            await localRequest(
+              request('/api/files?view=root&q=Ordinary%20parent'),
+            )
+          ).json();
+          assert.equal(
+            parentCounts.folders[0].itemCount,
+            2,
+            'counts include a direct file and a direct subfolder',
+          );
+          const lockedCounts = await (
+            await localRequest(
+              request('/api/files?view=root&q=Private%20parent'),
+            )
+          ).json();
+          assert.equal(
+            lockedCounts.folders[0].itemCount,
+            null,
+            'locked folders do not expose counts',
+          );
           sessionFromCookie(cookie).unlockedFolders.add(secretParent);
+          const unlockedCounts = await (
+            await localRequest(
+              request('/api/files?view=root&q=Private%20parent'),
+            )
+          ).json();
+          assert.equal(unlockedCounts.folders[0].itemCount, 2);
           const seen = new Set<string>();
           const folders = new Set<string>();
           for (let page = 1; page <= 4; page++) {
@@ -1060,7 +1086,7 @@ test('encrypted local vault and API lifecycle', async (t) => {
       },
     );
     await t.test(
-      'PDF annotations, collections, and password-protected shares stay in SQLCipher',
+      'PDF annotations and password-protected shares survive collection retirement',
       async () => {
         const body = Buffer.from(
           '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF',
@@ -1114,36 +1140,30 @@ test('encrypted local vault and API lifecycle', async (t) => {
           ).annotations[0].note,
           'Encrypted annotation text',
         );
-        const collection = await (
-          await localRequest(
-            request('/api/files', {
-              operation: 'collection-create',
-              name: 'Papers',
-            }),
-          )
+        const legacyCollection = {
+          id: randomUUID(),
+          name: 'Legacy album',
+          description: '',
+          count: 1,
+        };
+        repo.put('collection', legacyCollection);
+        const retired = await localRequest(
+          request('/api/files', {
+            operation: 'collection-create',
+            name: 'Retired album',
+          }),
+        );
+        assert.equal(retired.status, 400);
+        const workspace = await (
+          await localRequest(request('/api/files'))
         ).json();
+        assert.deepEqual(workspace.collections, []);
         assert.equal(
-          (
-            await localRequest(
-              request('/api/files', {
-                operation: 'collection-membership',
-                collectionId: collection.id,
-                ids: [upload.fileId],
-              }),
-            )
-          ).status,
-          200,
+          repo.get('collection', legacyCollection.id)?.id,
+          legacyCollection.id,
+          'Retiring collections does not erase stored records or their files',
         );
-        assert.equal(
-          (
-            await (
-              await localRequest(
-                request('/api/files?collection=' + collection.id),
-              )
-            ).json()
-          ).count,
-          1,
-        );
+        repo.remove('collection', legacyCollection.id);
         const shared = await localRequest(
           request('/api/shares', {
             action: 'create',

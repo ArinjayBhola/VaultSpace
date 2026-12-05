@@ -6,7 +6,6 @@ const discoveryKeys = new Set([
   'activity',
   'suggestions',
   'shares',
-  'collection-picker',
   'folder-picker',
   'folder-details',
 ]);

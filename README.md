@@ -6,6 +6,13 @@ VAULTSPACE is a Next.js App Router application with real Neon PostgreSQL metadat
 
 **Release state:** implemented locally and undergoing verification. The owner reports successful migrations and owner provisioning. Full hosted acceptance and deployment verification remain pending. Do not treat a passing build as production certification. See [implementation status](IMPLEMENTATION_STATUS.md).
 
+Collections, Documents, and Recent are retired sections. Use My files, folders,
+Gallery, and search to browse your files. PDFs retain their reader, annotations,
+and bookmarks under `/files/[id]`. Old section links redirect to My files; old
+individual PDF links redirect to their file page. Collection controls and API
+mutations are removed. Existing stored files and legacy collection records are
+preserved; this change does not reset or migrate the vault.
+
 ## Local setup
 
 Use Node.js 24 and npm. Work inside this directory; sibling projects are unrelated.

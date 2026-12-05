@@ -303,10 +303,7 @@ export function FileDetails({
           <Download size={15} />
           {linked ? 'Save source link' : 'Download'}
         </a>
-        <Link
-          className="btn"
-          href={pdf ? `/documents/${file.id}` : `/files/${file.id}`}
-        >
+        <Link className="btn" href={`/files/${file.id}`}>
           <ArrowUpRight size={15} />
           {pdf ? 'Open PDF' : 'Open file'}
         </Link>

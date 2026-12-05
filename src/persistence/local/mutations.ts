@@ -14,7 +14,6 @@ import {
 import { splitFileName } from '@/lib/file-name';
 import type { LocalSession } from '@/security/local-session';
 import type { LocalFile, LocalFolder } from './models';
-import type { Collection } from '@/types';
 import { storage as localStorage } from '@/storage';
 
 async function deleteFile(file: LocalFile) {
@@ -255,52 +254,11 @@ export async function localFileMutation(raw: unknown, session: LocalSession) {
     activity('trash_emptied');
     return { success: true };
   }
-  if (input.operation === 'collection-create') {
-    const collection = {
-      id: randomUUID(),
-      name: input.name,
-      description: input.description,
-      count: 0,
-    };
-    repo.put('collection', collection);
-    activity('collection_created');
-    return collection;
-  }
-  const collectionId =
-    input.operation === 'collection-membership' ? input.collectionId : input.id;
-  const collection = repo.get<Collection>('collection', collectionId);
-  if (!collection)
-    throw new LocalError(404, 'NOT_FOUND', 'Collection not found.');
-  if (input.operation === 'collection-delete')
-    repo.transaction(() => {
-      repo.remove('collection', collectionId);
-      for (const entry of repo.list<{ id: string; collectionId: string }>(
-        'membership',
-      ))
-        if (entry.collectionId === collectionId)
-          repo.remove('membership', entry.id);
-    });
-  if (input.operation === 'collection-update')
-    repo.put('collection', {
-      ...collection,
-      name: input.name,
-      description: input.description,
-    });
-  if (input.operation === 'collection-membership') {
-    input.ids.forEach((value) => fileById(value, session));
-    repo.transaction(() => {
-      for (const fileId of input.ids) {
-        const membership = {
-          id: `${collectionId}/${fileId}`,
-          collectionId,
-          fileId,
-        };
-        if (input.remove) repo.remove('membership', membership.id);
-        else repo.put('membership', membership);
-      }
-    });
-  }
-  return { success: true };
+  throw new LocalError(
+    400,
+    'INVALID_OPERATION',
+    'This file operation is unavailable.',
+  );
 }
 function revokeAffectedShares() {
   for (const share of repo.list<{

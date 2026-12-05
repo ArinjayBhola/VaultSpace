@@ -68,10 +68,7 @@ export function GlobalSearch() {
     ...(data?.files ?? []).map((file) => ({
       id: file.id,
       name: file.displayName,
-      href:
-        file.mimeType === 'application/pdf'
-          ? `/documents/${file.id}`
-          : `/files/${file.id}`,
+      href: `/files/${file.id}`,
       kind: file.mimeType === 'application/pdf' ? 'pdf' : 'file',
     })),
   ];

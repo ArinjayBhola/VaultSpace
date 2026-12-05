@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {
   Files,
   ImageIcon,
-  FileText,
+  Trash2,
   HardDrive,
   ArrowUpRight,
 } from 'lucide-react';
@@ -45,11 +45,11 @@ export function Stats() {
       bg: '#f5f3ff',
     },
     {
-      href: '/documents',
-      label: 'Documents',
-      value: data?.pdfs,
-      caption: 'PDFs, organized and searchable',
-      icon: FileText,
+      href: '/trash',
+      label: 'Trash',
+      value: data?.trashedFiles,
+      caption: 'Files you can restore',
+      icon: Trash2,
       color: '#f59e0b',
       bg: '#fffbeb',
     },

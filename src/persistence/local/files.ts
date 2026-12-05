@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { searchFilters } from '@/lib/validation';
 import { typeLabel, isGalleryVideo, rasterTypes } from '@/lib/file-types';
-import type { FileResponse, Collection } from '@/types';
+import type { FileResponse } from '@/types';
 import type { LocalSession } from '@/security/local-session';
 import { localRepository as repo } from './repository';
 import type { LocalFile, LocalFolder, Preferences } from './models';
@@ -156,8 +156,6 @@ export function localWorkspace(
   if (query.view === 'starred' || query.starred === 'true')
     files = files.filter((f) => f.starredAt);
   if (query.starred === 'false') files = files.filter((f) => !f.starredAt);
-  if (query.view === 'documents')
-    files = files.filter((f) => f.mimeType === 'application/pdf');
   if (query.view === 'gallery')
     files = files.filter(
       (f) =>
@@ -207,30 +205,6 @@ export function localWorkspace(
   if (query.before) files = files.filter((f) => f.createdAt <= query.before!);
   if (query.status)
     files = files.filter((f) => f.processingStatus === query.status);
-  const collections = repo.list<Collection>('collection').map((c) => ({
-    ...c,
-    count: repo
-      .list<{ id: string; collectionId: string; fileId: string }>('membership')
-      .filter(
-        (m) =>
-          m.collectionId === c.id &&
-          all.some(
-            (f) =>
-              f.id === m.fileId && !f.deletedAt && !folderProtected(f.folderId),
-          ),
-      ).length,
-  }));
-  if (query.collection) {
-    const ids = new Set(
-      repo
-        .list<{ id: string; collectionId: string; fileId: string }>(
-          'membership',
-        )
-        .filter((m) => m.collectionId === query.collection)
-        .map((m) => m.fileId),
-    );
-    files = files.filter((f) => ids.has(f.id));
-  }
   const sort = (file: LocalFile) =>
     query.sort === 'name'
       ? file.displayName.toLowerCase()
@@ -240,9 +214,7 @@ export function localWorkspace(
           ? file.mimeType
           : query.sort === 'modified'
             ? file.updatedAt
-            : query.view === 'recent'
-              ? (file.lastAccessedAt ?? file.createdAt)
-              : file.createdAt;
+            : file.createdAt;
   files.sort((a, b) => {
     const left = sort(a),
       right = sort(b);
@@ -251,8 +223,18 @@ export function localWorkspace(
       (query.direction === 'asc' ? 1 : -1)
     );
   });
-  const folders = repo
-    .list<LocalFolder>('folder')
+  const allFolders = repo.list<LocalFolder>('folder');
+  const itemCounts = new Map<string, number>();
+  for (const file of all)
+    if (!file.deletedAt && file.folderId)
+      itemCounts.set(file.folderId, (itemCounts.get(file.folderId) ?? 0) + 1);
+  for (const folder of allFolders)
+    if (!folder.deletedAt && folder.parentId)
+      itemCounts.set(
+        folder.parentId,
+        (itemCounts.get(folder.parentId) ?? 0) + 1,
+      );
+  const folders = allFolders
     .filter(
       (f) =>
         Boolean(f.deletedAt) === (query.view === 'trash') &&
@@ -262,9 +244,6 @@ export function localWorkspace(
         (!query.q || f.name.toLowerCase().includes(query.q.toLowerCase())),
     )
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const filteredCollections = collections.filter((c) =>
-    c.name.toLowerCase().includes(query.collectionQuery.toLowerCase()),
-  );
   return {
     files: files
       .slice((query.page - 1) * query.limit, query.page * query.limit)
@@ -282,15 +261,15 @@ export function localWorkspace(
         passwordHash: undefined,
         protected: Boolean(f.passwordHash),
         locked: Boolean(f.passwordHash && !session.unlockedFolders.has(f.id)),
+        itemCount:
+          f.passwordHash && !session.unlockedFolders.has(f.id)
+            ? null
+            : (itemCounts.get(f.id) ?? 0),
       })),
     folderCount: folders.length,
-    collections: filteredCollections.slice(
-      (query.collectionPage - 1) * 24,
-      query.collectionPage * 24,
-    ),
-    collectionCount: filteredCollections.length,
-    currentCollection:
-      collections.find((c) => c.id === query.collection) ?? null,
+    collections: [],
+    collectionCount: 0,
+    currentCollection: null,
     breadcrumbs: folderPath(query.folder ?? null).map((f) => ({
       id: f.id,
       name: f.name,

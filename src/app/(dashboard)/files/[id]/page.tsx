@@ -4,6 +4,7 @@ import { pageOwner } from '@/lib/auth';
 import { id } from '@/lib/validation';
 import { ownedFile } from '@/features/files/service';
 import { FileWorkspace } from '@/components/files/file-workspace';
+import { PDFWorkspace } from '@/components/pdf/workspace';
 export default async function FilePage({
   params,
 }: {
@@ -17,6 +18,6 @@ export default async function FilePage({
       redirect('/folders/' + error.folderId);
     throw error;
   });
-  if (file.mimeType === 'application/pdf') redirect('/documents/' + file.id);
+  if (file.mimeType === 'application/pdf') return <PDFWorkspace id={file.id} />;
   return <FileWorkspace id={file.id} />;
 }

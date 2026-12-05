@@ -273,11 +273,7 @@ export function AnalyticsPanels({ full = false }: { full?: boolean }) {
                 data.largest.map((f) => (
                   <Link
                     className="activity-row"
-                    href={
-                      f.mimeType === 'application/pdf'
-                        ? `/documents/${f.id}`
-                        : `/search?q=${encodeURIComponent(f.name)}`
-                    }
+                    href={`/files/${f.id}`}
                     key={f.id}
                   >
                     <FileText size={18} color="#2563eb" />

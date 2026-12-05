@@ -2,7 +2,37 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mapFileQuery, mergeFilePages } from '../src/lib/file-pages';
 import { fileQuery } from '../src/lib/file-query';
+import { isWorkspacePath, retiredWorkspaceTarget } from '../src/lib/app-routes';
+import { fileMutation } from '../src/persistence/contracts/file-mutation';
 import type { FileResponse, VaultFile } from '../src/types';
+
+test('retired sections redirect to My files and legacy PDF links retain the reader', () => {
+  for (const route of ['collections', 'documents', 'recent']) {
+    assert.equal(isWorkspacePath([route]), false);
+    assert.equal(retiredWorkspaceTarget('/' + route), '/files');
+  }
+  assert.equal(
+    retiredWorkspaceTarget('/documents/test-file'),
+    '/files/test-file',
+  );
+  assert.equal(retiredWorkspaceTarget('/collections/old-album'), '/files');
+  assert.equal(isWorkspacePath(['files', 'test-file']), true);
+  assert.equal(
+    fileMutation.safeParse({
+      operation: 'collection-create',
+      name: 'Old album',
+    }).success,
+    false,
+  );
+  const query = new URLSearchParams(
+    fileQuery(
+      '/files',
+      new URLSearchParams('collection=old-album&collectionPage=3'),
+    ),
+  );
+  assert.equal(query.has('collection'), false);
+  assert.equal(query.has('collectionPage'), false);
+});
 
 test('file routes normalize to 30-item batches and search includes folder results', () => {
   const query = new URLSearchParams(

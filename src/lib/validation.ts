@@ -23,8 +23,6 @@ export function validFile(
   );
 }
 export const searchFilters = z.object({
-  collectionPage: z.coerce.number().int().min(1).max(100000).default(1),
-  collectionQuery: z.string().max(200).default(''),
   folderPage: z.coerce.number().int().min(1).max(100000).default(1),
   folderLimit: z.coerce.number().int().min(1).max(100).default(100),
   folderSearch: z.enum(['true', 'false']).default('false'),
@@ -35,9 +33,7 @@ export const searchFilters = z.object({
     .enum(['relevance', 'name', 'created', 'modified', 'size', 'type'])
     .default('created'),
   direction: z.enum(['asc', 'desc']).default('desc'),
-  view: z
-    .enum(['all', 'root', 'recent', 'starred', 'documents', 'trash', 'gallery'])
-    .default('all'),
+  view: z.enum(['all', 'root', 'starred', 'trash', 'gallery']).default('all'),
   type: z
     .preprocess(
       (value) => (typeof value === 'string' ? [value] : value),
@@ -49,7 +45,6 @@ export const searchFilters = z.object({
   folder: id.optional(),
   excludeFolder: id.optional(),
   includeSubfolders: z.enum(['true', 'false']).default('false'),
-  collection: id.optional(),
   minSize: z.coerce.number().nonnegative().optional(),
   maxSize: z.coerce.number().nonnegative().optional(),
   after: z.iso.datetime().optional(),

@@ -8,17 +8,14 @@ import { GlobalSearch } from '@/components/search/global-search';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   Layers3,
   PanelLeftClose,
   PanelLeftOpen,
   LayoutDashboard,
   FolderClosed,
-  Clock3,
   Activity,
   Star,
-  Files,
   Images,
   Link2,
   Trash2,
@@ -27,7 +24,6 @@ import {
   Menu,
   Plus,
   ChevronRight,
-  MoreHorizontal,
   HardDrive,
   X,
 } from 'lucide-react';
@@ -42,21 +38,14 @@ const links = [
   { href: '/files', label: 'My files', icon: FolderClosed },
   { href: '/gallery', label: 'Gallery', icon: Images },
   { href: '/starred', label: 'Starred', icon: Star },
-  { href: '/collections', label: 'Collections', icon: Layers3 },
   { href: '/shared', label: 'Shared links', icon: Link2 },
-];
-const moreLinks = [
-  { href: '/recent', label: 'Recent', icon: Clock3 },
-  { href: '/documents', label: 'Documents', icon: Files },
   { href: '/activity', label: 'Activity', icon: Activity },
 ];
 function activeLink(pathname: string, href: string) {
   return (
     pathname === href ||
     (href === '/files' &&
-      (pathname.startsWith('/folders/') || pathname.startsWith('/files/'))) ||
-    (href === '/documents' && pathname.startsWith('/documents/')) ||
-    (href === '/collections' && pathname.startsWith('/collections/'))
+      (pathname.startsWith('/folders/') || pathname.startsWith('/files/')))
   );
 }
 export function Shell({
@@ -227,62 +216,7 @@ export function Shell({
         )}
         <div className="sidebar-navigation">
           <div className="nav-label">LIBRARY</div>
-          <nav aria-label="Main navigation">
-            {links.map(renderLink)}
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <button
-                  type="button"
-                  className={`nav-link sidebar-more-trigger ${moreLinks.some((link) => activeLink(pathname, link.href)) ? 'active' : ''}`}
-                  aria-label="More destinations"
-                >
-                  <MoreHorizontal size={17} />
-                  <span className="sidebar-label">
-                    {moreLinks.find((link) => activeLink(pathname, link.href))
-                      ?.label ?? 'More'}
-                  </span>
-                  <ChevronRight
-                    className="sidebar-more-chevron sidebar-label"
-                    size={14}
-                  />
-                </button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  className="sidebar-more-menu"
-                  side="right"
-                  align="end"
-                  sideOffset={12}
-                  collisionPadding={12}
-                >
-                  <DropdownMenu.Label className="sidebar-more-menu-label">
-                    More in your vault
-                  </DropdownMenu.Label>
-                  {moreLinks.map(({ href, label, icon: Icon }) => (
-                    <DropdownMenu.Item key={href} asChild>
-                      <Link
-                        href={href}
-                        className={`sidebar-more-item ${activeLink(pathname, href) ? 'is-active' : ''}`}
-                        onClick={() => setMobile(false)}
-                        aria-current={
-                          activeLink(pathname, href) ? 'page' : undefined
-                        }
-                      >
-                        <Icon size={17} />
-                        <span>{label}</span>
-                        {activeLink(pathname, href) && (
-                          <span
-                            className="sidebar-current-dot"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </Link>
-                    </DropdownMenu.Item>
-                  ))}
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          </nav>
+          <nav aria-label="Main navigation">{links.map(renderLink)}</nav>
         </div>
         <div className="storage-footer">
           <Tooltip label="Storage usage">

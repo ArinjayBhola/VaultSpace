@@ -8,10 +8,10 @@ import {
   ArrowUpRight,
   FolderPlus,
   Upload,
-  FileText,
   ImageIcon,
   Star,
-  Layers3,
+  Folder,
+  Images,
   ShieldCheck,
   ArrowRight,
 } from 'lucide-react';
@@ -164,10 +164,10 @@ export function Overview({
       <nav className="quick-access" aria-label="Quick access">
         {[
           {
-            href: '/documents',
-            name: 'Documents',
-            description: 'Your reading room',
-            icon: FileText,
+            href: '/files',
+            name: 'My files',
+            description: 'Everything you keep',
+            icon: Folder,
             tone: 'amber',
           },
           {
@@ -185,10 +185,10 @@ export function Overview({
             tone: 'blue',
           },
           {
-            href: '/collections',
-            name: 'Collections',
-            description: 'Bring things together',
-            icon: Layers3,
+            href: '/gallery',
+            name: 'Gallery',
+            description: 'Your photos and videos',
+            icon: Images,
             tone: 'green',
           },
         ].map(({ href, name, description, icon: Icon, tone }) => (

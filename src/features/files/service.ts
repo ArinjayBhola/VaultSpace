@@ -23,7 +23,6 @@ import { db } from '@/db';
 import {
   files,
   folders,
-  collections,
   activityEvents,
   shareLinks,
   processingJobs,
@@ -145,43 +144,25 @@ export async function listFiles(
   if (input.view === 'starred' || input.starred === 'true')
     conditions.push(isNotNull(files.starredAt));
   if (input.starred === 'false') conditions.push(isNull(files.starredAt));
-  if (input.view === 'documents')
-    conditions.push(eq(files.mimeType, 'application/pdf'));
   if (input.view === 'gallery') conditions.push(galleryMediaSQL());
   if (input.type.length)
     conditions.push(
       sql`(${or(...input.type.map((type) => (type === 'pdf' ? eq(files.mimeType, 'application/pdf') : type === 'images' ? sql`${files.mimeType} like 'image/%'` : type.startsWith('mime:') ? eq(files.mimeType, type.slice(5)) : eq(files.extension, type))))})`,
     );
-  if (input.collection)
-    conditions.push(
-      sql`exists(select 1 from collection_files cf join collections c on c.id=cf.collection_id where cf.file_id=${files.id} and cf.collection_id=${input.collection} and c.owner_id=${ownerId} and c.deleted_at is null)`,
-    );
-  if (input.minSize !== undefined)
-    conditions.push(sql`${files.sizeBytes} >= ${input.minSize}`);
-  if (input.maxSize !== undefined)
-    conditions.push(sql`${files.sizeBytes} <= ${input.maxSize}`);
-  if (input.after)
-    conditions.push(sql`${files.createdAt} >= ${input.after}::timestamptz`);
-  if (input.before)
-    conditions.push(sql`${files.createdAt} <= ${input.before}::timestamptz`);
-  if (input.status) conditions.push(eq(files.processingStatus, input.status));
   const q = input.q.trim();
   const pattern = '%' + q.replace(/[%_\\]/g, '\\$&') + '%';
   const lexical = sql`(${files.displayName} ilike ${pattern} or ${files.originalFilename} ilike ${pattern} or ${files.extension} ilike ${pattern} or ${files.mimeType} ilike ${pattern})`;
   const lexicalScore = sql`(case when lower(${files.displayName})=lower(${q}) then 3 when ${files.displayName} ilike ${pattern} then 2 else 1 end)`;
   if (q) conditions.push(lexical);
   const where = and(...conditions);
-  const column =
-    input.view === 'recent' && ['created', 'relevance'].includes(input.sort)
-      ? sql`coalesce(${files.lastAccessedAt},${files.createdAt})`
-      : {
-          relevance: files.createdAt,
-          name: files.displayName,
-          created: files.createdAt,
-          modified: files.updatedAt,
-          size: files.sizeBytes,
-          type: files.mimeType,
-        }[input.sort];
+  const column = {
+    relevance: files.createdAt,
+    name: files.displayName,
+    created: files.createdAt,
+    modified: files.updatedAt,
+    size: files.sizeBytes,
+    type: files.mimeType,
+  }[input.sort];
   const ranking = lexicalScore;
   const [[{ count }], rows] = await Promise.all([
     db()
@@ -416,6 +397,9 @@ export async function listFolders(
       deletionRootId: folders.deletionRootId,
       protected: sql<boolean>`${folders.passwordHash} is not null`,
       locked: sql<boolean>`not vault_folder_access(${sql.identifier('folders')}.${sql.identifier('id')},${access.sessionId})`,
+      itemCount: sql<
+        number | null
+      >`case when vault_folder_access(${sql.identifier('folders')}.${sql.identifier('id')},${access.sessionId}) then ((select count(*) from files child where child.folder_id=${sql.identifier('folders')}.${sql.identifier('id')} and child.owner_id=${ownerId} and child.deleted_at is null and child.upload_status='complete') + (select count(*) from folders child where child.parent_id=${sql.identifier('folders')}.${sql.identifier('id')} and child.owner_id=${ownerId} and child.deleted_at is null))::int else null end`,
     })
     .from(folders)
     .where(
@@ -437,34 +421,6 @@ export async function listFolders(
     .orderBy(desc(folders.createdAt), desc(folders.id))
     .limit(options.limit ?? 100)
     .offset((page - 1) * (options.limit ?? 100));
-}
-export async function listCollections(
-  ownerId: string,
-  collectionId?: string,
-  page = 1,
-  query = '',
-) {
-  return db()
-    .select({
-      id: collections.id,
-      name: collections.name,
-      description: collections.description,
-      count: sql<number>`(select count(*)::int from collection_files cf join files f on f.id=cf.file_id where cf.collection_id=${sql.identifier('collections')}.${sql.identifier('id')} and f.deleted_at is null and f.upload_status='complete' and ${fileDiscoverySQL(null, 'f')})`,
-    })
-    .from(collections)
-    .where(
-      and(
-        eq(collections.ownerId, ownerId),
-        isNull(collections.deletedAt),
-        collectionId ? eq(collections.id, collectionId) : undefined,
-        query
-          ? sql`${collections.name} ilike ${'%' + query.replace(/[%_\\]/g, '\\$&') + '%'}`
-          : undefined,
-      ),
-    )
-    .orderBy(desc(collections.createdAt), desc(collections.id))
-    .limit(100)
-    .offset((page - 1) * 100);
 }
 export async function folderMutation(
   ownerId: string,
