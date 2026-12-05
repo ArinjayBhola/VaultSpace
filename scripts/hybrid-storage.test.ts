@@ -366,6 +366,15 @@ test('encrypted local vault and API lifecycle', async (t) => {
         );
         assert.equal(image.status, 302);
         assert.equal(image.headers.get('Location'), source);
+        assert.equal(
+          (
+            await localRequest(
+              request(`/api/files/${file.id}/content?capture=1`),
+            )
+          ).status,
+          400,
+          'capture source only accepts direct videos',
+        );
         const gallery = await localRequest(request('/api/files?view=gallery'));
         const imageEntry = (await gallery.json()).files.find(
           (item: { id: string }) => item.id === file.id,
@@ -431,6 +440,31 @@ test('encrypted local vault and API lifecycle', async (t) => {
         ).file;
         assert.equal(beforeCapture.hasThumbnail, false);
         assert.equal(beforeCapture.canCaptureThumbnail, true);
+        assert.equal(
+          (
+            await localRequest(
+              new Request(
+                `http://localhost:3000/api/files/${file.id}/content?capture=1`,
+              ),
+            )
+          ).status,
+          401,
+          'capture source requires a vault session',
+        );
+        assert.equal(
+          (
+            await localRequest(
+              new Request(
+                `http://localhost:3000/api/files/${file.id}/content?capture=1`,
+                {
+                  headers: { cookie, Range: 'bytes=20-10' },
+                },
+              ),
+            )
+          ).status,
+          416,
+          'capture source rejects invalid ranges before fetching',
+        );
         const { default: sharp } = await import('sharp');
         const frame = await sharp({
           create: { width: 4, height: 4, channels: 3, background: '#437c98' },
@@ -1145,6 +1179,15 @@ test('encrypted local vault and API lifecycle', async (t) => {
         assert.equal(
           (await localRequest(request(`/api/files/${file.id}/content`))).status,
           423,
+        );
+        assert.equal(
+          (
+            await localRequest(
+              request(`/api/files/${file.id}/content?capture=1`),
+            )
+          ).status,
+          423,
+          'capture source respects locked folder access',
         );
       },
     );

@@ -221,6 +221,10 @@ export async function localRequest(request: Request): Promise<Response> {
         return json(await captureThumbnail(request, file));
       }
       const thumbnail = url.searchParams.get('thumbnail') === '1';
+      if (url.searchParams.get('capture') === '1') {
+        const { videoThumbnailSource } = await import('./video-source');
+        return await videoThumbnailSource(request, file);
+      }
       if (
         file.externalMedia &&
         file.sourceUrl &&

@@ -69,6 +69,7 @@ async function openMedia(
   url: URL,
   signal: AbortSignal,
   accept: string,
+  range?: string,
 ): Promise<IncomingMessage> {
   const hostname = url.hostname.replace(/^\[|\]$/g, '');
   const addresses = isIP(hostname)
@@ -99,6 +100,7 @@ async function openMedia(
           Accept: accept,
           'Accept-Encoding': 'identity',
           'User-Agent': 'VaultSpace/1.0 (media link resolver)',
+          ...(range ? { Range: range } : {}),
         },
         agent: false,
         signal,
@@ -144,11 +146,14 @@ export async function openPublicResource(
   value: string,
   signal: AbortSignal,
   accept = 'image/*, video/*, text/html, application/json',
+  range?: string,
 ): Promise<PublicResource> {
+  if (range && !/^bytes=\d+-\d*$/.test(range))
+    throw new RemoteMediaError('Invalid media byte range.');
   let url = parseMediaUrl(value);
   let response: IncomingMessage | undefined;
   for (let redirects = 0; redirects <= 5; redirects++) {
-    response = await openMedia(url, signal, accept);
+    response = await openMedia(url, signal, accept, range);
     if ([301, 302, 303, 307, 308].includes(response.statusCode ?? 0)) {
       const location = response.headers.location;
       response.destroy();
@@ -159,7 +164,10 @@ export async function openPublicResource(
     }
     break;
   }
-  if (!response || response.statusCode !== 200) {
+  if (
+    !response ||
+    (response.statusCode !== 200 && !(range && response.statusCode === 206))
+  ) {
     const status = response?.statusCode;
     response?.destroy();
     if (status) throw new RemoteMediaHttpError(status);

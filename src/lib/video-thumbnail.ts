@@ -23,7 +23,7 @@ const refreshTimers = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
 
 export function refreshVideoThumbnails(client: QueryClient) {
   const timer = refreshTimers.get(client);
-  if (timer) clearTimeout(timer);
+  if (timer) return;
   refreshTimers.set(
     client,
     setTimeout(() => {
@@ -146,7 +146,7 @@ export function ensureVideoThumbnail(
       const frame = await captureVideoFrame(
         source ??
           (file.externalMedia?.kind === 'video'
-            ? file.externalMedia.url
+            ? `/api/files/${file.id}/content?capture=1`
             : `/api/files/${file.id}/content?media=1`),
       );
       const params = new URLSearchParams({

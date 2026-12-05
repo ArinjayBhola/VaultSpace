@@ -5,7 +5,7 @@ import {
   ensureVideoThumbnail,
 } from '../src/lib/video-thumbnail';
 
-test('local direct video links capture with CORS and upload the frame; hosted/cloud links are skipped', async () => {
+test('local direct video links capture through the authenticated source and upload the frame; hosted/cloud links are skipped', async () => {
   const originalDocument = Object.getOwnPropertyDescriptor(
     globalThis,
     'document',
@@ -53,7 +53,10 @@ test('local direct video links capture with CORS and upload the frame; hosted/cl
               height: 0,
               getContext: () => ({
                 drawImage: (video: Video) =>
-                  assert.equal(video.crossOrigin, 'anonymous'),
+                  assert.equal(
+                    video.crossOrigin,
+                    video.src.startsWith('https:') ? 'anonymous' : '',
+                  ),
               }),
               toBlob: (done: (blob: Blob) => void) =>
                 done(new Blob(['frame'], { type: 'image/jpeg' })),
@@ -94,6 +97,10 @@ test('local direct video links capture with CORS and upload the frame; hosted/cl
       true,
     );
     assert.equal(decoded.length, 2);
+    assert.deepEqual(decoded[1], {
+      url: '/api/files/linked-video/content?capture=1',
+      cors: '',
+    });
     assert.match(
       uploaded[0],
       /^\/api\/files\/linked-video\/thumbnail\?width=640&height=360$/,

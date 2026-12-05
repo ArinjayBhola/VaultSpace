@@ -93,9 +93,12 @@ Changing the local password rewraps its key and revokes other sessions.
 Local mode supports image, video, and webpage links using the shared URL resolver.
 Link metadata is encrypted in SQLCipher; previews load from the original website
 and require internet. Provider posters appear as remote thumbnails. Direct video
-links can generate a browser-captured thumbnail when the source permits cross-origin
-frame access; that thumbnail is stored encrypted locally while the original stays
-remote. Hosted players render without Better Auth/cloud configuration. Custom
+links generate browser-captured thumbnails through an authenticated same-origin
+capture route, including sources without CORS headers. It streams bounded byte
+ranges from the stored URL, validates public addresses on every redirect, and
+forwards no vault cookies. Thumbnails are stored encrypted locally; the original
+stays remote. Expired links, inaccessible sources, and unsupported codecs can still
+prevent capture. Hosted players render without Better Auth/cloud configuration. Custom
 media-provider configuration is currently Cloud-only.
 
 Folder cards show active files plus immediate subfolders as their item count.
