@@ -1,4 +1,8 @@
-import { LINKED_VIDEO_MIME, BOOKMARK_MIME } from './linked-media';
+import {
+  HLS_VIDEO_MIME,
+  LINKED_VIDEO_MIME,
+  BOOKMARK_MIME,
+} from './linked-media';
 export const rasterTypes = [
   'image/jpeg',
   'image/png',
@@ -41,6 +45,7 @@ export const galleryVideoFallbackExtensions = galleryVideoExtensions.filter(
 export function isGalleryVideo(name: string, mime: string) {
   return (
     mime.startsWith('video/') ||
+    mime === HLS_VIDEO_MIME ||
     (mime === 'application/octet-stream' &&
       galleryVideoFallbackExtensions.includes(extensionOf(name)))
   );
@@ -60,6 +65,7 @@ export function safeInline(mime: string) {
       'video/mp4',
       'video/webm',
       'video/ogg',
+      HLS_VIDEO_MIME,
     ].includes(mime)
   );
 }
@@ -101,6 +107,7 @@ const mimeByExtension: Record<string, string> = {
   flac: 'audio/flac',
   m4a: 'audio/mp4',
   mp4: 'video/mp4',
+  m3u8: HLS_VIDEO_MIME,
   webm: 'video/webm',
 };
 export function uploadMime(name: string, browserMime: string) {
@@ -125,7 +132,7 @@ export function filePreviewKind(name: string, mime: string) {
   if (rasterTypes.includes(mime)) return 'image';
   if (mime === 'application/pdf') return 'pdf';
   if (
-    (mime.startsWith('audio/') || mime.startsWith('video/')) &&
+    (mime.startsWith('audio/') || mime.startsWith('video/') || mime === HLS_VIDEO_MIME) &&
     safeInline(mime)
   )
     return 'media';

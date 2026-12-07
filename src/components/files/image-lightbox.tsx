@@ -14,8 +14,9 @@ import {
 } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import './image-lightbox.css';
-import { LINKED_VIDEO_MIME } from '@/lib/linked-media';
+import { HLS_VIDEO_MIME, LINKED_VIDEO_MIME } from '@/lib/linked-media';
 import { LinkedVideoPreview } from './linked-video-preview';
+import { HlsVideo } from './hls-video';
 
 type ImageProps = {
   url: string;
@@ -209,7 +210,9 @@ function LightboxVideo({
     viewport.width / natural.width,
     viewport.height / natural.height,
   );
-  const unsupported = failed || !mimeType.startsWith('video/');
+  const unsupported =
+    (failed && mimeType !== HLS_VIDEO_MIME) ||
+    (!mimeType.startsWith('video/') && mimeType !== HLS_VIDEO_MIME);
   return (
     <div
       className="lightbox-video-stage"
@@ -232,6 +235,13 @@ function LightboxVideo({
             Download video
           </a>
         </div>
+      ) : mimeType === HLS_VIDEO_MIME ? (
+        <HlsVideo
+          src={url}
+          name={name}
+          onMetadata={(width, height) => setNatural({ width, height })}
+          onError={() => setFailed(true)}
+        />
       ) : (
         <video
           ref={player}

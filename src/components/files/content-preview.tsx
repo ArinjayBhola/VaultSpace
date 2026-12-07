@@ -2,6 +2,8 @@
 import type { Entry } from '@zip.js/zip.js';
 import { ImagePreview } from './image-preview';
 import { LinkedVideoPreview } from './linked-video-preview';
+import { HlsVideo } from './hls-video';
+import { HLS_VIDEO_MIME } from '@/lib/linked-media';
 import { useEffect, useState } from 'react';
 import { Download, File } from 'lucide-react';
 import {
@@ -334,7 +336,14 @@ function ContentPreviewBody({
   if (media)
     return (
       <div className="media-stage">
-        {mimeType.startsWith('video/') ? (
+        {mimeType === HLS_VIDEO_MIME ? (
+          <HlsVideo
+            src={url}
+            name={name}
+            onMetadata={() => {}}
+            onError={() => setError('Your browser cannot play this HLS video.')}
+          />
+        ) : mimeType.startsWith('video/') ? (
           <video
             controls
             preload="metadata"

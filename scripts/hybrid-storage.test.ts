@@ -343,6 +343,25 @@ test('encrypted local vault and API lifecycle', async (t) => {
         assert.equal(file.sourceUrl, source);
         assert.equal(file.sizeBytes, 0);
         assert.equal(file.processingStatus, 'ready');
+        repo.put('file', {
+          ...file,
+          sourceUrl: 'https://video.example/playlist.m3u8',
+          externalMedia: {
+            kind: 'bookmark',
+            url: 'https://video.example/playlist.m3u8',
+          },
+        });
+        const upgraded = await localRequest(request(`/api/files/${file.id}`));
+        assert.equal(
+          (await upgraded.json()).file.mimeType,
+          'application/vnd.apple.mpegurl',
+        );
+        assert.equal(
+          (await (await localRequest(request(`/api/files/${file.id}`))).json())
+            .file.canCaptureThumbnail,
+          true,
+        );
+        repo.put('file', file);
         const preview = await localRequest(
           request(`/api/files/${file.id}/content`),
         );

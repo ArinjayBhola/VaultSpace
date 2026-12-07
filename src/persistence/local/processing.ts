@@ -7,10 +7,11 @@ import { LocalError, preferences } from './files';
 import { deleteFile } from './mutations';
 import type { LocalFile, LocalFolder, LocalUpload } from './models';
 import { z } from 'zod';
+import { HLS_VIDEO_MIME } from '@/lib/linked-media';
 export async function captureThumbnail(request: Request, file: LocalFile) {
   if (
     request.method !== 'POST' ||
-    !file.mimeType.startsWith('video/') ||
+    (!file.mimeType.startsWith('video/') && file.mimeType !== HLS_VIDEO_MIME) ||
     (file.externalMedia && file.externalMedia.kind !== 'video')
   )
     throw new LocalError(

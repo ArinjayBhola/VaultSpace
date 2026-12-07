@@ -6,6 +6,7 @@ import {
   type PublicResource,
 } from './remote-media';
 import { mediaProviderInput, type OEmbedProvider } from './media-provider';
+import { HLS_VIDEO_MIME } from './linked-media';
 
 export async function inspectMediaFile(
   file: { url: string; resource?: PublicResource },
@@ -28,7 +29,17 @@ export async function inspectMediaFile(
       size += bytes.length;
       if (size >= 8192) break;
     }
-    const detected = await fileTypeFromBuffer(Buffer.concat(chunks));
+    const headerMime = response.headers['content-type']
+      ?.split(';')[0]
+      .trim()
+      .toLowerCase();
+    const body = Buffer.concat(chunks);
+    if (
+      headerMime === HLS_VIDEO_MIME ||
+      body.toString('utf8', 0, 16).startsWith('#EXTM3U')
+    )
+      return { kind: 'video' as const, mimeType: HLS_VIDEO_MIME };
+    const detected = await fileTypeFromBuffer(body);
     if (detected?.mime.startsWith('image/'))
       return { kind: 'image' as const, mimeType: detected.mime };
     if (detected?.mime.startsWith('video/'))

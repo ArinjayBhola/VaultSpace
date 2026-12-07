@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { isGalleryVideo } from './file-types';
 import { LINKED_VIDEO_MIME } from './linked-media';
 import type { ExternalMedia } from './linked-media';
+import type Hls from 'hls.js';
 
 type VideoFile = {
   externalMedia?: ExternalMedia | null;
@@ -72,11 +73,35 @@ export async function captureVideoFrame(source: string | File) {
       controller.signal.addEventListener('abort', failed, { once: true });
     });
   }
+  let hlsPlayer: Hls | null = null;
   try {
-    const metadata = waitFor('loadedmetadata');
-    video.src = objectUrl ?? (source as string);
-    video.load();
-    await metadata;
+    const hls =
+      typeof source === 'string' &&
+      (source.includes('hls=1') ||
+        source.includes('capture=1') ||
+        /\.m3u8(?:$|[?#])/i.test(source))
+        ? (await import('hls.js')).default
+        : null;
+    if (hls && !video.canPlayType('application/vnd.apple.mpegurl')) {
+      if (!hls.isSupported()) throw new Error('HLS playback is unavailable.');
+      hlsPlayer = new hls();
+      const metadata = waitFor('loadedmetadata');
+      const manifest = new Promise<void>((resolve, reject) => {
+        hlsPlayer!.on(hls.Events.MANIFEST_PARSED, () => resolve());
+        hlsPlayer!.on(hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) reject(new Error('HLS stream could not be loaded.'));
+        });
+      });
+      hlsPlayer.loadSource(source as string);
+      hlsPlayer.attachMedia(video);
+      await manifest;
+      await metadata;
+    } else {
+      const metadata = waitFor('loadedmetadata');
+      video.src = objectUrl ?? (source as string);
+      video.load();
+      await metadata;
+    }
     const width = video.videoWidth;
     const height = video.videoHeight;
     if (!width || !height || width > 32768 || height > 32768)
@@ -117,6 +142,12 @@ export async function captureVideoFrame(source: string | File) {
     video.pause();
     video.removeAttribute('src');
     video.load();
+    // Hls instances own MediaSource cleanup; detach before releasing the video.
+    try {
+      hlsPlayer?.destroy();
+    } catch {
+      /* already released */
+    }
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }

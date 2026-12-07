@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { searchFilters } from '@/lib/validation';
 import { typeLabel, isGalleryVideo, rasterTypes } from '@/lib/file-types';
+import { HLS_VIDEO_MIME } from '@/lib/linked-media';
 import type { FileResponse } from '@/types';
 import type { LocalSession } from '@/security/local-session';
 import { localRepository as repo } from './repository';
@@ -84,14 +85,31 @@ export function fileById(
   return visibleFile(file);
 }
 export function visibleFile(file: LocalFile) {
+  const hlsBookmark =
+    file.externalMedia?.kind === 'bookmark' &&
+    /\.m3u8(?:[?#]|$)/i.test(file.sourceUrl ?? file.externalMedia.url);
+  const externalMedia = hlsBookmark
+    ? {
+        kind: 'video' as const,
+        url: file.sourceUrl ?? file.externalMedia!.url,
+        mimeType: HLS_VIDEO_MIME,
+      }
+    : file.externalMedia;
   return {
     ...file,
+    ...(hlsBookmark
+      ? {
+          mimeType: HLS_VIDEO_MIME,
+          originalFilename: file.originalFilename.replace(/\.url$/i, '.m3u8'),
+          externalMedia,
+        }
+      : {}),
     hasThumbnail: Boolean(
       file.thumbnailKey ||
       file.externalMedia?.kind === 'image' ||
       file.externalMedia?.posterUrl,
     ),
-    canCaptureThumbnail: file.externalMedia?.kind === 'video',
+    canCaptureThumbnail: externalMedia?.kind === 'video',
     thumbnailVersion: file.processingVersion,
     folderProtected: folderProtected(file.folderId),
     activeShareCount: 0,

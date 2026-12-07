@@ -8,6 +8,7 @@ import {
 } from './file-types';
 import {
   BOOKMARK_MIME,
+  HLS_VIDEO_MIME,
   LINKED_VIDEO_MIME,
   type ExternalMedia,
 } from './linked-media';
@@ -77,7 +78,7 @@ export async function unverifiedDirectLink(
   const mimeType = uploadMime(url.pathname, '');
   const kind = rasterTypes.includes(mimeType)
     ? 'image'
-    : ['video/mp4', 'video/webm'].includes(mimeType)
+    : ['video/mp4', 'video/webm', HLS_VIDEO_MIME].includes(mimeType)
       ? 'video'
       : null;
   if (!kind) return null;
@@ -112,7 +113,9 @@ export async function prepareExternalLink(
   if (allowUnverifiedDirectMedia) {
     const linked = await unverifiedDirectLink(url, signal, appOrigin);
     if (!linked)
-      throw new RemoteMediaError('Use a direct image or MP4/WebM video URL.');
+      throw new RemoteMediaError(
+        'Use a direct image, MP4/WebM video, or HLS playlist URL.',
+      );
     return { linked };
   }
   try {

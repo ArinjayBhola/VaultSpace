@@ -222,6 +222,10 @@ export async function localRequest(request: Request): Promise<Response> {
       }
       const thumbnail = url.searchParams.get('thumbnail') === '1';
       if (url.searchParams.get('capture') === '1') {
+        if (file.mimeType === 'application/vnd.apple.mpegurl') {
+          const { hlsProxyResponse } = await import('./hls-proxy');
+          return await hlsProxyResponse(request, file);
+        }
         const { videoThumbnailSource } = await import('./video-source');
         return await videoThumbnailSource(request, file);
       }
@@ -230,6 +234,13 @@ export async function localRequest(request: Request): Promise<Response> {
         file.sourceUrl &&
         !(thumbnail && file.thumbnailKey)
       ) {
+        if (
+          file.mimeType === 'application/vnd.apple.mpegurl' &&
+          !url.searchParams.has('download')
+        ) {
+          const { hlsProxyResponse } = await import('./hls-proxy');
+          return await hlsProxyResponse(request, file);
+        }
         repo.put('file', { ...file, lastAccessedAt: new Date().toISOString() });
         if (
           operation === 'download' ||
