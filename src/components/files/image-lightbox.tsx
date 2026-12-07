@@ -98,7 +98,7 @@ export function MediaLightbox({
       className="image-lightbox-dialog"
     >
       {mimeType === LINKED_VIDEO_MIME ? (
-        <div style={{ width: 'min(960px, calc(100vw - 112px))' }}>
+        <div style={{ width: 'min(96vw, calc(100vw - 32px))' }}>
           <LinkedVideoPreview url={url} name={name} />
         </div>
       ) : video ? (
@@ -167,8 +167,11 @@ function useLightboxViewport(withNavigation: boolean, extraControlsHeight = 0) {
     const update = () =>
       setViewport({
         // Leave room for 38px arrows, a 10px gap and the viewport edge on each side.
-        width: Math.max(1, window.innerWidth - (withNavigation ? 112 : 40)),
-        height: Math.max(1, window.innerHeight - 110 - extraControlsHeight),
+        width: Math.max(1, window.innerWidth - (withNavigation ? 112 : 32)),
+        height: Math.max(
+          1,
+          Math.floor(window.innerHeight * 0.92) - 32 - extraControlsHeight,
+        ),
       });
     update();
     window.addEventListener('resize', update);
